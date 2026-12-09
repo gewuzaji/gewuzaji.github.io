@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="在六自由度模拟中操作油门和舵面，加入随机阵风，比较矩形翼、椭圆翼和梯形翼的受力与航迹。">
+  <meta property="og:title" content="换翼试飞 · 格物杂记">
+  <meta property="og:description" content="在六自由度模拟中操作油门和舵面，加入随机阵风，比较矩形翼、椭圆翼和梯形翼的受力与航迹。">
+  <meta property="og:url" content="https://gewuzaji.github.io/posts/aircraft-flight-game.html">
+  <meta property="og:type" content="website">
+  <title>换翼试飞 · 格物杂记</title>
+  <link rel="stylesheet" href="../assets/css/home.css">
+  <script>
+    try {
+      const theme = localStorage.getItem('theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
+  <style>
+    .flight-page { padding-block: 36px 60px; }
+    .flight-page h1 { font-size: clamp(1.9rem, 5vw, 3rem); }
+    #aircraft-flight-game { --foreground: var(--text); --muted-foreground: var(--muted); --card: var(--surface); --viz-series-1: var(--accent); }
+    #aircraft-flight-game .viz-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; }
+    #aircraft-flight-game .btn { border: 1px solid var(--line); font: inherit; padding-inline: 12px; }
+    #aircraft-flight-game .btn--primary { border-color: transparent; }
+    #aircraft-flight-game input[type="range"], #aircraft-flight-game select { display: block; width: 100%; min-height: 36px; accent-color: var(--accent); }
+    #aircraft-flight-game select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+    #aircraft-flight-game canvas { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+    #aircraft-flight-game .table-responsive { overflow-x: auto; }
+    #aircraft-flight-game table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    #aircraft-flight-game :is(th, td) { padding: .35em .45em; border-bottom: 1px solid var(--line); }
+    #aircraft-flight-game th:first-child { text-align: left; }
+    #aircraft-flight-game .text-muted { color: var(--muted); }
+    #aircraft-flight-game .text-small { font-size: .875rem; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar__inner">
+      <a class="brand" href="../"><span class="brand__mark" aria-hidden="true">格</span><span class="brand__name">格物杂记</span></a>
+      <nav class="nav" aria-label="主导航"><a href="../#posts">近作</a></nav>
+    </div>
+  </header>
+  <main class="wrap flight-page">
+<div id="aircraft-flight-game">
+  <h1>换翼试飞</h1>
+  <p>配平工况　38 m/s　海拔 1,000 m　翼展 10 m　翼面积 14 m²　质量 420 kg</p>
+  <div class="table-responsive"><table class="table table-sm">
+    <thead><tr><th>机翼</th><th>平飞推力 N</th><th>配平迎角</th><th>主翼诱导阻力 N</th></tr></thead>
+    <tbody data-comparison></tbody>
+  </table></div>
+  <div class="viz-row">
+    <label>试飞机翼（换翼重新起飞）
+      <select class="form-select" name="wing"><option value="rectangle">矩形翼</option><option value="ellipse">椭圆翼</option><option value="trapezoid">梯形翼</option></select>
+    </label>
+    <label>相对配平推力 <output data-thrust></output>
+      <input class="form-range" name="throttle" type="range" min="0" max="220" value="100">
+    </label>
+    <button type="button" class="btn btn--primary" data-play>开始飞行</button>
+  </div>
+  <div class="viz-row">
+    <label>副翼 <output data-command="aileron"></output><input class="form-range" name="aileron" type="range" min="-12" max="12" value="0"></label>
+    <label>方向舵 <output data-command="rudder"></output><input class="form-range" name="rudder" type="range" min="-18" max="18" value="0"></label>
+    <label>侧风 <output data-command="wind"></output><input class="form-range" name="wind" type="range" min="-15" max="15" value="0"></label>
+  </div>
+  <div class="viz-row" data-pilot>
+    <button type="button" class="btn btn--ghost" data-axis="throttle" data-step="5">加油门 W</button>
+    <button type="button" class="btn btn--ghost" data-axis="throttle" data-step="-5">减油门 S</button>
+    <button type="button" class="btn btn--ghost" data-axis="elevator" data-step="-1">抬头 ↑</button>
+    <button type="button" class="btn btn--ghost" data-axis="elevator" data-step="1">低头 ↓</button>
+    <button type="button" class="btn btn--ghost" data-axis="aileron" data-step="-1">左滚 ←</button>
+    <button type="button" class="btn btn--ghost" data-axis="aileron" data-step="1">右滚 →</button>
+    <button type="button" class="btn btn--ghost" data-axis="rudder" data-step="-1">左舵 A</button>
+    <button type="button" class="btn btn--ghost" data-axis="rudder" data-step="1">右舵 D</button>
+    <button type="button" class="btn btn--ghost" data-center>舵面回中</button>
+    <button type="button" class="btn btn--ghost" data-reset>重新试飞</button>
+  </div>
+  <div class="viz-row">
+    <label>升降舵配平偏置 <output data-command="elevator"></output>
+      <input class="form-range" name="elevator" type="range" min="-15" max="15" value="0">
+    </label>
+    <label>随机阵风强度 <output data-command="gust"></output>
+      <input class="form-range" name="gust" type="range" min="0" max="9" step=".5" value="0">
+    </label>
+  </div>
+  <p>飞行时间 <output data-time></output>　<output data-weather></output></p>
+  <p data-flight-status aria-live="polite"></p>
+  <p class="text-small text-muted">按钮每按一次改变一个档位。焦点在飞行按钮上时也可用对应按键。方向键在滑块上仍用于调节滑块。</p>
+  <p data-reading></p>
+  <canvas data-airframe aria-label="可拖动旋转的整机模型，显示机翼面元、示意气流和气动力箭头" role="img"></canvas>
+  <div class="viz-row">
+    <button type="button" class="btn btn--ghost" data-view="iso">斜视</button>
+    <button type="button" class="btn btn--ghost" data-view="side">侧视</button>
+    <button type="button" class="btn btn--ghost" data-view="top">俯视</button>
+    <label>主翼表面
+      <select class="form-select" name="surface"><option value="upper">上表面</option><option value="lower">下表面</option></select>
+    </label>
+    <label>面元
+      <select class="form-select" name="panel"></select>
+    </label>
+  </div>
+  <p class="text-small text-muted">3D 跟随视角 · 拖动旋转 · 机尾箭头表示推力</p>
+  <canvas data-track role="img" aria-label="可旋转的三维航迹，实线为选定推力，虚线为无风配平直飞"></canvas>
+  <p class="text-small text-muted">航迹实线为选定推力，长虚线为无风配平直飞，点线为当前航迹在起始高度平面上的投影。圆点对应上方 3D 飞机的时刻。</p>
+  <p data-panel></p>
+  <p data-total></p>
+  <div class="table-responsive"><table class="table table-sm">
+    <thead><tr><th>部件</th><th>升力 N</th><th>阻力 N</th><th>侧力 N</th><th>抬头力矩 N·m</th></tr></thead>
+    <tbody data-parts></tbody>
+  </table></div>
+  <details open>
+    <summary>主翼展向分段受力</summary>
+    <div class="table-responsive"><table class="table table-sm">
+      <thead><tr><th>离机身中心线 m</th><th>左翼法向力 N</th><th>右翼法向力 N</th></tr></thead>
+      <tbody data-strips></tbody>
+    </table></div>
+  </details>
+  <p class="text-small text-muted">舵偏、侧风与阵风可在飞行中调整 · 六自由度刚体 · 准定常分区模型 · 箭头按当前工况缩放 · 圆点为重心 · 粒子为绕流示意</p>
+</div>
+<style>
+  #aircraft-flight-game {display:grid;gap:10px}
+  #aircraft-flight-game canvas {width:100%;height:clamp(255px,45vw,430px);display:block;touch-action:pan-y;cursor:grab}
+  #aircraft-flight-game canvas[data-track] {height:200px;touch-action:auto;cursor:auto}
+  #aircraft-flight-game canvas[data-airframe]:active {cursor:grabbing}
+  #aircraft-flight-game label {display:block;flex:1;min-width:115px}
+  #aircraft-flight-game td:not(:first-child),#aircraft-flight-game th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<script>
+(() => {
+  const root = document.getElementById('aircraft-flight-game');
+  const canvas = root.querySelector('[data-airframe]');
+  const ctx = canvas.getContext('2d');
+  const wingSelect=root.querySelector('[name=wing]');
+  const panelSelect = root.querySelector('[name=panel]');
+  const surfaceSelect = root.querySelector('[name=surface]');
+  const trackCanvas = root.querySelector('[data-track]');
+  const trackCtx = trackCanvas.getContext('2d');
+  const throttle = root.querySelector('[name=throttle]');
+  const commands = Object.fromEntries(['aileron','rudder','wind','elevator','gust'].map(name=>[name,root.querySelector('[name='+name+']')]));
+  let settings;
+  const play = root.querySelector('[data-play]');
+  const rad = Math.PI / 180;
+  const sum = (a,b) => a.map((v,i)=>v+b[i]);
+  const scale = (a,k) => a.map(v=>v*k);
+  const dot = (a,b) => a.reduce((s,v,i)=>s+v*b[i],0);
+  const cross = ([x,y,z],[u,v,w]) => [y*w-z*v,z*u-x*w,x*v-y*u];
+  const norm = a => scale(a,1/Math.hypot(...a));
+  const parts = ['左主翼','右主翼','水平尾翼','垂直尾翼','机身'];
+  const wingArea=14, span=10, strips=8, rho=1.112, altitude=1000, modes=14;
+  const plans={
+    rectangle:{name:'矩形翼',shape:()=>1,mean:1},
+    ellipse:{name:'椭圆翼',shape:eta=>Math.sqrt(Math.max(0,1-eta**2)),mean:Math.PI/4},
+    trapezoid:{name:'梯形翼',shape:eta=>1-.55*eta,mean:.725}
+  };
+  const chord=(plan,eta)=>wingArea/span*plan.shape(eta)/plan.mean;
+  function solve(matrix){
+    for(let i=0;i<matrix.length;i++){
+      let pivot=i;
+      for(let j=i+1;j<matrix.length;j++)if(Math.abs(matrix[j][i])>Math.abs(matrix[pivot][i]))pivot=j;
+      [matrix[i],matrix[pivot]]=[matrix[pivot],matrix[i]];
+      const row=matrix[i],d=row[i];
+      for(let k=i;k<modes+2;k++)row[k]/=d;
+      for(let j=0;j<modes;j++){
+        if(j===i)continue;
+        const factor=matrix[j][i];
+        for(let k=i;k<modes+2;k++)matrix[j][k]-=factor*row[k];
+      }
+    }
+    return matrix.map(row=>row.slice(modes));
+  }
+  function liftingLine(plan){
+    const coefficients=solve(Array.from({length:modes},(_,i)=>{
+      const theta=(i+1)*Math.PI/(2*modes);
+      const c=chord(plan,Math.cos(theta));
+      return Array.from({length:modes},(_,j)=>{
+        const n=2*j+1;
+        return Math.sin(n*theta)*(4*span/(2*Math.PI*c)+n/Math.sin(theta));
+      }).concat([1,0]);
+    })).map(([v])=>v);
+    const ar=span**2/wingArea;
+    return {
+      slope:Math.PI*ar*coefficients[0],
+      induced:Math.PI*ar*coefficients.reduce((v,a,i)=>v+(2*i+1)*a*a,0),
+      section(eta){
+        const theta=Math.acos(eta);
+        return 4*span/chord(plan,eta)*coefficients.reduce((v,a,j)=>v+a*Math.sin((2*j+1)*theta),0);
+      }
+    };
+  }
+  const fixed=[];
+  const rings = [[-4.5,.13],[-3.3,.41],[-1.2,.57],[1.7,.53],[2.8,.37],[3.5,.04]];
+  const mesh = [];
+  for (const side of [1,-1]) {
+    for(let i=0;i<4;i++){
+      const y=.25+i*.37, z=.32;
+      const corners=[[-3.12-.17*y,side*y,z],[-3.12-.17*(y+.37),side*(y+.37),z],[-4.24,side*(y+.37),z],[-4.24,side*y,z]];
+      fixed.push({part:2,at:scale(corners.reduce(sum,[0,0,0]),.25),area:.37*(1.12-.17*(y+.185)),corners});
+    }
+  }
+  const fin=[[-2.62,0,.29],[-3.91,0,1.98],[-4.35,0,1.98],[-4.38,0,.29]];
+  fixed.push({part:3,at:[-3.85,0,1],area:1.85,corners:fin});
+  fixed.push({part:4,at:[-.45,0,0],area:2.5});
+  for(let i=0;i<rings.length-1;i++) for(let j=0;j<14;j++){
+    const verts=[rings[i],rings[i+1],rings[i+1],rings[i]].map(([x,r],k)=>{
+      const t=(j+(k>=2?1:0))*Math.PI/7;
+      return [x,r*Math.cos(t),r*Math.sin(t)];
+    });
+    mesh.push({verts});
+  }
+  for(const plan of Object.values(plans)){
+    plan.aero=liftingLine(plan);
+    plan.wing=[];
+    for(const side of [1,-1])for(let i=0;i<strips;i++)for(let j=0;j<3;j++){
+      const lo=i*span/(2*strips),hi=(i+1)*span/(2*strips),mid=(lo+hi)/2;
+      const point=(y,f)=>[.18+(.25-f)*chord(plan,2*y/span),side*y,0];
+      const corners=[point(lo,j/3),point(hi,j/3),point(hi,(j+1)/3),point(lo,(j+1)/3)];
+      const area=(hi-lo)*chord(plan,2*mid/span)/3;
+      plan.wing.push({part:side===1?0:1,at:point(mid,(j+.5)/3),area,span:mid,strip:i,
+        slope:plan.aero.section(2*mid/span),trailing:j===2,corners});
+    }
+    const areaScale=wingArea/plan.wing.reduce((v,p)=>v+p.area,0);
+    const slopeScale=plan.aero.slope/(plan.wing.reduce((v,p)=>v+p.area*p.slope,0)*areaScale/wingArea);
+    for(const panel of plan.wing){panel.area*=areaScale;panel.slope*=slopeScale;}
+    plan.panels=plan.wing.concat(fixed);
+  }
+  let plan=plans[wingSelect.value];
+  let wing=plan.wing,panels=plan.panels;
+  wing.forEach((p,i)=>{
+    const option=document.createElement('option');
+    option.value=i;
+    option.textContent=parts[p.part]+' · 展向 '+(p.strip+1)+' · 弦向 '+(i%3+1);
+    panelSelect.append(option);
+  });
+  panelSelect.value='10';
+  let yaw=.48,pitch=.59,drag,loads,current,frame;
+  let history=[],flight,elapsed=0,air=[0,0,0],gust=[0,0,0],last=0,carry=0,stepCount=0,finished=false;
+  const dt=.0125;
+  const setView = name => {
+    [yaw,pitch]=({iso:[.48,.59],side:[0,.05],top:[0,Math.PI/2]})[name];
+    draw();drawTrack();
+  };
+
+  function calculate(speed,alpha,elevator,beta=0,rates=[0,0,0],aileron=0,rudder=0){
+    const a=alpha*rad,b=beta*rad;
+    const forward=[Math.cos(a)*Math.cos(b),Math.sin(b),-Math.sin(a)*Math.cos(b)];
+    const lift=norm([Math.sin(a),0,Math.cos(a)]);
+    const lateral=cross(lift,forward);
+    const wingAngle=a+2*rad;
+    const rolloff=angle=>1/(1+(Math.abs(angle)/(.29))**6);
+    const clWing=plan.aero.slope*wingAngle*rolloff(wingAngle);
+    const inducedCd=plan.aero.induced*(wingAngle*rolloff(wingAngle))**2;
+    const downwash=.11*clWing;
+    const rows=parts.map(()=>[0,0,0,0,0,0]);
+    let force=[0,0,0], moment=[0,0,0],inducedDrag=0;
+    for(const p of panels){
+      const relative=sum(scale(forward,speed),cross(rates,p.at));
+      const localSpeed=Math.hypot(...relative);
+      const dir=localSpeed>1e-8?scale(relative,1/localSpeed):forward;
+      const localAlpha=Math.atan2(-dir[2],dir[0]);
+      const localBeta=Math.asin(Math.max(-1,Math.min(1,dir[1])));
+      const up=[Math.sin(localAlpha),0,Math.cos(localAlpha)];
+      const side=cross(up,dir);
+      let cl=0,cy=0,cd=0,localQ=.5*rho*localSpeed**2;
+      if(p.part<2){
+        const aileronEffect=p.span>2.75 && p.trailing ? Math.sign(p.at[1])*aileron*.85*rad:0;
+        const section=localAlpha+2*rad+aileronEffect-.035*localBeta*Math.sign(p.at[1]);
+        cl=p.slope*section*rolloff(section);
+        cd=.022+inducedCd+.34*Math.sin(wingAngle)**2;
+        inducedDrag+=localQ*p.area*inducedCd;
+      } else if(p.part===2){
+        const tail=localAlpha-downwash+.55*elevator*rad;
+        cl=4*tail*rolloff(tail);
+        cd=.018+.1*cl**2;
+        localQ*=.88;
+      } else if(p.part===3){
+        cy=-2.6*(localBeta-.65*rudder*rad);
+        cd=.018+.12*cy**2;
+      } else {
+        cy=-.55*localBeta;
+        cl=.28*localAlpha;
+        cd=.14+.48*(Math.sin(a)**2+Math.sin(b)**2);
+      }
+      p.q=localQ;
+      p.dp=localQ*cl*Math.cos(localAlpha);
+      p.force=sum(sum(scale(dir,-cd),scale(up,cl)),scale(side,cy)).map(v=>v*localQ*p.area);
+      const localMoment=cross(p.at,p.force);
+      force=sum(force,p.force);
+      moment=sum(moment,localMoment);
+      const [roll,my,yawMoment]=localMoment;
+      rows[p.part]=sum(rows[p.part],[dot(p.force,lift),-dot(p.force,forward),dot(p.force,lateral),-my,roll,yawMoment]);
+    }
+    return {rows,speed,a,b,clWing,downwash,force,moment,inducedDrag};
+  }
+
+  const totals = model => model.rows.reduce(sum,[0,0,0,0,0,0]);
+  const mass=420, inertia=[1450,1700,2600], weight=mass*9.81, initialSpeed=38;
+  // Trim at level flight by first zeroing the pitch moment, then the vertical force.
+  function bisect(fn,lo,hi){
+    const sign=Math.sign(fn(lo));
+    for(let i=0;i<34;i++){
+      const mid=(lo+hi)/2;
+      if(Math.sign(fn(mid))===sign)lo=mid;else hi=mid;
+    }
+    return (lo+hi)/2;
+  }
+  const trimElevator=a=>bisect(e=>totals(calculate(initialSpeed,a,e))[3],-26,26);
+  for(const candidate of Object.values(plans)){
+    plan=candidate;panels=plan.panels;
+    const alpha=bisect(a=>{
+      const model=calculate(initialSpeed,a,trimElevator(a));
+      return model.force[2]-weight*Math.cos(a*rad);
+    },-2,13);
+    const elevator=trimElevator(alpha);
+    const model=calculate(initialSpeed,alpha,elevator);
+    plan.trim={alpha,elevator,thrust:weight*Math.sin(alpha*rad)-model.force[0],inducedDrag:model.inducedDrag};
+  }
+  root.querySelector('[data-comparison]').innerHTML=Object.values(plans).map(p=>
+    `<tr><th scope="row">${p.name}</th><td>${p.trim.thrust.toFixed(1)}</td><td>${p.trim.alpha.toFixed(2)}°</td><td>${p.trim.inducedDrag.toFixed(1)}</td></tr>`).join('');
+  const toWorld=(basis,v)=>basis.reduce((result,axis,i)=>sum(result,scale(axis,v[i])),[0,0,0]);
+  const toBody=(basis,v)=>basis.map(axis=>dot(v,axis));
+  function advanceAttitude(basis,rates,dt){
+    const length=Math.hypot(...rates);
+    if(length===0)return basis;
+    const axis=toWorld(basis,scale(rates,1/length));
+    const c=Math.cos(length*dt),sin=Math.sin(length*dt);
+    const turn=v=>sum(sum(scale(v,c),scale(cross(axis,v),sin)),scale(axis,dot(axis,v)*(1-c)));
+    const forward=norm(turn(basis[0]));
+    const up=norm(cross(forward,turn(basis[1])));
+    return [forward,cross(up,forward),up];
+  }
+  function sample(position,velocity,basis,rates){
+    const apparent=toBody(basis,sum(velocity,scale(air,-1)));
+    const speed=Math.hypot(...apparent);
+    const alpha=Math.atan2(-apparent[2],apparent[0])/rad;
+    const beta=Math.atan2(apparent[1],Math.hypot(apparent[0],apparent[2]))/rad;
+    const [forward,left,up]=basis;
+    return {position,basis,rates,speed,alpha,beta,
+      pitch:Math.atan2(forward[2],Math.hypot(forward[0],forward[1]))/rad,
+      roll:Math.atan2(left[2],up[2])/rad,
+      yaw:Math.atan2(forward[1],forward[0])/rad,
+      track:Math.atan2(velocity[1],velocity[0])/rad};
+  }
+  function readControls(){
+    settings=Object.fromEntries(Object.entries(commands).map(([key,input])=>[key,Number(input.value)]));
+    for(const [key,value] of Object.entries(settings)){
+      const unit=key==='wind'?' m/s（向左为正）':key==='gust'?' m/s':'°';
+      root.querySelector('[data-command='+key+']').textContent=(value>0 && key!=='gust'?'+':'')+value+unit;
+    }
+    root.querySelector('[data-thrust]').textContent=Math.round(thrust())+' N（'+throttle.value+'%）';
+    air=sum(gust,[0,settings.wind,0]);
+  }
+  const thrust=()=>plan.trim.thrust*Number(throttle.value)/100;
+  const elevatorCommand=()=>plan.trim.elevator+settings.elevator;
+  function reset(){
+    stop();
+    plan=plans[wingSelect.value];panels=plan.panels;wing=plan.wing;
+    readControls();
+    const c=Math.cos(plan.trim.alpha*rad),sin=Math.sin(plan.trim.alpha*rad);
+    flight={position:[0,0,0],velocity:[initialSpeed,0,0],rates:[0,0,0],basis:[[c,0,sin],[0,1,0],[-sin,0,c]]};
+    elapsed=0;stepCount=0;finished=false;gust=[0,0,0];air=[0,settings.wind,0];
+    history=[sample(flight.position,flight.velocity,flight.basis,flight.rates)];
+    root.querySelector('[data-flight-status]').textContent='已从配平状态准备试飞。';
+    sync();
+  }
+  function advance(){
+    // A mean-reverting gust produces correlated fluctuations instead of jumps between frames.
+    const decay=Math.exp(-dt/.85), noise=settings.gust*Math.sqrt(3*(1-decay**2));
+    gust=gust.map((value,i)=>decay*value+noise*(i===2?.6:1)*(Math.random()*2-1));
+    air=sum(gust,[0,settings.wind,0]);
+    const {position,velocity,basis,rates}=flight;
+    const state=sample(position,velocity,basis,rates);
+    const {force,moment}=calculate(state.speed,state.alpha,elevatorCommand(),state.beta,rates,settings.aileron,settings.rudder);
+    const worldForce=toWorld(basis,sum(force,[thrust(),0,0]));
+    const nextVelocity=sum(velocity,scale(sum(worldForce,[0,0,-weight]),dt/mass));
+    const angularMomentum=rates.map((rate,i)=>rate*inertia[i]);
+    const coupling=cross(rates,angularMomentum),damping=[180,350,210];
+    const nextRates=rates.map((rate,i)=>rate+dt*(moment[i]-coupling[i]-damping[i]*rate)/inertia[i]);
+    flight={position:sum(position,scale(nextVelocity,dt)),velocity:nextVelocity,
+      basis:advanceAttitude(basis,nextRates,dt),rates:nextRates};
+    stepCount++;elapsed=stepCount*dt;
+    if(stepCount%8===0){
+      history.push(sample(flight.position,flight.velocity,flight.basis,flight.rates));
+      if(history.length>1801)history.shift();
+    }
+    if(flight.position[2]<=-altitude || !flight.position.every(Number.isFinite)){
+      finished=true;
+      stop();
+      root.querySelector('[data-flight-status]').textContent='试飞结束。点「重新试飞」回到配平状态。';
+    }
+  }
+  function drawTrack(){
+    const w=trackCanvas.clientWidth,h=trackCanvas.clientHeight;
+    if(!w||!h||!current)return;
+    const dpr=Math.min(devicePixelRatio,2);
+    if(trackCanvas.width!==Math.round(w*dpr)||trackCanvas.height!==Math.round(h*dpr)){
+      trackCanvas.width=Math.round(w*dpr);trackCanvas.height=Math.round(h*dpr);
+    }
+    trackCtx.setTransform(dpr,0,0,dpr,0,0);trackCtx.clearRect(0,0,w,h);
+    const css=getComputedStyle(root);
+    const ink=css.getPropertyValue('--foreground').trim()||'CanvasText';
+    const accent=css.getPropertyValue('--viz-series-1').trim()||'Highlight';
+    const right=[Math.cos(yaw),-Math.sin(yaw),0];
+    const up=[-Math.sin(yaw)*Math.sin(pitch),-Math.cos(yaw)*Math.sin(pitch),Math.cos(pitch)];
+    const start=[Math.max(0,elapsed-180)*initialSpeed,0,0];
+    const baseline=[Math.max(4,elapsed)*initialSpeed,0,0];
+    const track=history.map(p=>p.position).concat([current.position]);
+    const points=track.concat([start,baseline]);
+    const bounds=axis=>[Math.min(...points.map(p=>dot(p,axis))),Math.max(...points.map(p=>dot(p,axis)))];
+    const [left,rightEdge]=bounds(right),[bottom,top]=bounds(up);
+    const zoom=Math.min((w-55)/Math.max(70,rightEdge-left),(h-40)/Math.max(70,top-bottom));
+    const project=p=>[w/2+zoom*(dot(p,right)-(left+rightEdge)/2),h/2-zoom*(dot(p,up)-(bottom+top)/2)];
+    function path(points,color,width,dash=[]){
+      trackCtx.strokeStyle=color;trackCtx.lineWidth=width;trackCtx.setLineDash(dash);
+      trackCtx.beginPath();points.forEach((p,i)=>i?trackCtx.lineTo(...project(p)):trackCtx.moveTo(...project(p)));trackCtx.stroke();
+    }
+    trackCtx.globalAlpha=.36;
+    path([start,baseline],ink,1.4,[5,4]);
+    path(track.map(([x,y])=>[x,y,0]),ink,1,[2,4]);
+    trackCtx.globalAlpha=1;
+    path(track,accent,2.6);
+    trackCtx.fillStyle=accent;trackCtx.beginPath();trackCtx.arc(...project(current.position),5,0,Math.PI*2);trackCtx.fill();
+    trackCtx.fillStyle=ink;trackCtx.font='12px sans-serif';
+    const scaleWidth=100*zoom;
+    trackCtx.setLineDash([]);trackCtx.strokeStyle=ink;trackCtx.lineWidth=1;
+    trackCtx.beginPath();trackCtx.moveTo(12,h-10);trackCtx.lineTo(12+scaleWidth,h-10);trackCtx.stroke();
+    trackCtx.fillText('100 m',12,h-15);
+  }
+  function details(){
+    const f=v=>Math.abs(v)<.5?'0':Math.round(v).toLocaleString('zh-CN');
+    root.querySelector('[data-parts]').innerHTML=loads.rows.map((r,i)=>
+      '<tr><th scope="row">'+parts[i]+'</th>'+r.slice(0,4).map(v=>'<td>'+f(v)+'</td>').join('')+'</tr>').join('');
+    const [l,d,y,p,r,n]=loads.rows.reduce(sum,[0,0,0,0,0,0]);
+    root.querySelector('[data-total]').textContent=
+      `整机合计　升力 ${f(l)} N　阻力 ${f(d)} N　侧力 ${f(y)} N　|　抬头 ${f(p)} · 滚转 ${f(r)} · 偏航 ${f(n)} N·m`;
+    const sectionLoads=Array.from({length:strips},()=>[0,0]);
+    for(const p of wing)sectionLoads[p.strip][p.part]+=p.force[2];
+    root.querySelector('[data-strips]').innerHTML=sectionLoads.map(([left,right],i)=>{
+      const width=span/(2*strips);
+      return `<tr><th scope="row">${(i*width).toFixed(2)}–${((i+1)*width).toFixed(2)}</th><td>${f(left)}</td><td>${f(right)}</td></tr>`;
+    }).join('');
+    const cell=wing[Number(panelSelect.value)];
+    const upper=surfaceSelect.value==='upper';
+    const pressure=(upper?-1:1)*cell.dp/2;
+    const normalForce=(upper?-1:1)*pressure*cell.area;
+    root.querySelector('[data-panel]').textContent=
+      `${upper?'上':'下'}表面选中面元　估算表压 ${f(pressure)} Pa　压力法向力 ${f(normalForce)} N（向上为正）　面积 ${cell.area.toFixed(2)} m²`;
+  }
+
+  function draw(){
+    if(!loads)return;
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h)return;
+    const dpr=Math.min(devicePixelRatio,2);
+    if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
+      canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+    }
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+    const css=getComputedStyle(root);
+    const ink=css.getPropertyValue('--foreground').trim()||'CanvasText';
+    const surface=css.getPropertyValue('--card').trim()||'Canvas';
+    const accent=css.getPropertyValue('--viz-series-1').trim()||'Highlight';
+    const muted=css.getPropertyValue('--muted-foreground').trim()||ink;
+    const mag=Math.min(w/16.2,h/11.4);
+    const right=[Math.cos(yaw),-Math.sin(yaw),0];
+    const up=[-Math.sin(yaw)*Math.sin(pitch),-Math.cos(yaw)*Math.sin(pitch),Math.cos(pitch)];
+    const depth=cross(right,up);
+    const projectWorld=p=>[w*.52+mag*dot(p,right),h*.54-mag*dot(p,up)];
+    const project=p=>projectWorld(toWorld(current.basis,p));
+    // Draw an inertially fixed reference grid near the aircraft in the follow view.
+    ctx.globalAlpha=.16;ctx.strokeStyle=muted;ctx.lineWidth=1;ctx.beginPath();
+    for(let i=-5;i<=5;i++){
+      const x=i*2-current.position[0]%2;
+      ctx.moveTo(...projectWorld([x,-5,-2.8]));ctx.lineTo(...projectWorld([x,5,-2.8]));
+      ctx.moveTo(...projectWorld([-10,i-current.position[1]%1,-2.8]));ctx.lineTo(...projectWorld([10,i-current.position[1]%1,-2.8]));
+    }
+    ctx.stroke();
+    const clock=elapsed;
+    function line(points, color, alpha, width, fill){
+      ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=width;
+      ctx.beginPath();
+      points.forEach((p,i)=>i?ctx.lineTo(...project(p)):ctx.moveTo(...project(p)));
+      if(fill){ctx.closePath();ctx.fillStyle=fill;ctx.fill();}
+      ctx.stroke();
+    }
+    function dotAt(p,color,r,opacity){
+      ctx.globalAlpha=opacity;ctx.fillStyle=color;ctx.beginPath();ctx.arc(...project(p),r,0,Math.PI*2);ctx.fill();
+    }
+    const {a,b,clWing,downwash}=loads;
+    function stream(x,y,z){
+      const dx=3-x, near=Math.exp(-((x-.1)**2)/2.1)*Math.exp(-(y*y)/1.15);
+      const liftBend=Math.max(0,-x)*downwash*.47*Math.exp(-((y/4.8)**4));
+      return [x,y-dx*Math.sin(b),z+dx*Math.sin(a)+Math.sign(z)*near*.59-liftBend];
+    }
+    for(const y of [-4.7,-3.4,-1.8,-.6,.6,1.8,3.4,4.7]) for(const z of [-.72,.72]){
+      const samples=Array.from({length:33},(_,i)=>stream(6-i*.4,y,z));
+      line(samples,muted,.22,1);
+      for(let j=0;j<3;j++)dotAt(stream(6-((clock*loads.speed*.09+j*4.25+Math.abs(y))%12.8),y,z),accent,2,.82);
+    }
+    for(const sign of [-1,1]){
+      const vortex=t=>{
+        const x=-1.15-t*5.65, amp=.18+.32*t, angle=t*12+clock*.6;
+        return [x,sign*(5.0+amp*Math.cos(angle))-(3-x)*Math.sin(b),
+          (3-x)*Math.sin(a)-downwash*t+sign*amp*Math.sin(angle)*Math.sign(clWing)];
+      };
+      if(Math.abs(clWing)>.025){
+        line(Array.from({length:36},(_,i)=>vortex(i/35)),accent,.54,1.3);
+        for(let j=0;j<4;j++)dotAt(vortex((clock*.28+j*.25)%1),accent,2,.82);
+      }
+    }
+    const selected=wing[Number(panelSelect.value)];
+    const lower=surfaceSelect.value==='lower';
+    const faces=mesh.concat(panels.filter(p=>p.corners).map(p=>{
+      const isAileron=p.part<2 && p.span>2.75 && p.trailing;
+      const isRudder=p.part===3;
+      const verts=p.corners.map(([x,y,z],i)=>{
+        if(i<2)return [x,y,z];
+        if(isAileron)return [x,y,z-.29*Math.sin(settings.aileron*rad)*Math.sign(y)];
+        if(isRudder)return [x,.46*Math.sin(settings.rudder*rad),z];
+        return [x,y,z];
+      });
+      return {verts,p,control:isAileron||isRudder};
+    }));
+    const bodyDepth=toBody(current.basis,depth);
+    faces.sort((a,b)=>dot(scale(a.verts.reduce(sum,[0,0,0]),1/a.verts.length),bodyDepth)-
+      dot(scale(b.verts.reduce(sum,[0,0,0]),1/b.verts.length),bodyDepth));
+    for(const face of faces){
+      const p=face.p;
+      ctx.globalAlpha=1;ctx.fillStyle=surface;
+      line(face.verts,muted,1,.55,surface);
+      const intensity=p&&p.part<2 ? Math.min(.58,Math.abs(p.dp)/Math.max(p.q,1)*.27) : .14;
+      line(face.verts,p===selected?accent:muted,p===selected?.92:face.control?.38:intensity,.75,p&&p.part<2?accent:ink);
+    }
+    function arrow(at,vector,color,width){
+      const end=sum(at,vector),[x,y]=project(at),[u,v]=project(end);
+      if(Math.hypot(u-x,v-y)<3)return;
+      const angle=Math.atan2(v-y,u-x);
+      ctx.strokeStyle=color;ctx.globalAlpha=.86;ctx.lineWidth=width;ctx.beginPath();
+      ctx.moveTo(x,y);ctx.lineTo(u,v);
+      for(const offset of [-.55,.55]){ctx.moveTo(u,v);ctx.lineTo(u-6*Math.cos(angle+offset),v-6*Math.sin(angle+offset));}
+      ctx.stroke();
+    }
+    const factor=1.35/Math.max(20,...panels.map(p=>Math.hypot(...p.force)));
+    for(const p of panels){
+      if(p===selected)continue;
+      arrow(p.at,scale(p.force,factor),muted,.8);
+    }
+    const normal=selected.dp*selected.area/2;
+    arrow(sum(selected.at,[0,0,lower?-.13:.13]),[0,0,2*factor*normal],accent,2.4);
+    arrow([-4.55,0,0],[1.5*Number(throttle.value)/220,0,0],accent,2.8);
+    dotAt([0,0,0],ink,3,1);
+    ctx.globalAlpha=1;
+  }
+
+  function sync(){
+    current=sample(flight.position,flight.velocity,flight.basis,flight.rates);
+    if(!Number.isFinite(current.speed))return;
+    loads=calculate(current.speed,current.alpha,elevatorCommand(),current.beta,current.rates,settings.aileron,settings.rudder);
+    root.querySelector('[data-time]').textContent=elapsed.toFixed(1)+' s';
+    root.querySelector('[data-weather]').textContent=`当前风速：横向 ${air[1].toFixed(1)} · 垂直 ${air[2].toFixed(1)} m/s`;
+    const {speed,roll,pitch,yaw,track,alpha,beta,position}=current;
+    const angle=value=>value.toFixed(1)+'°';
+    root.querySelector('[data-reading]').textContent=
+      `空速 ${speed.toFixed(1)} m/s　海拔 ${(altitude+position[2]).toFixed(1)} m　侧移 ${position[1].toFixed(1)} m　|　滚转 ${angle(roll)}　俯仰 ${angle(pitch)}　偏航 ${angle(yaw)}　地面航向 ${angle(track)}　|　迎角 ${angle(alpha)}　侧滑角 ${angle(beta)}`;
+    details();draw();drawTrack();
+  }
+  function stop(){
+    if(frame!=null)cancelAnimationFrame(frame);
+    frame=null;last=0;carry=0;
+    play.textContent=elapsed?'继续飞行':'开始飞行';
+  }
+  function animate(now){
+    if(last===0)last=now;
+    carry+=Math.min(.1,(now-last)/1000);last=now;
+    while(carry>=dt && !finished){carry-=dt;advance();}
+    sync();
+    if(!finished)frame=requestAnimationFrame(animate);
+  }
+  play.addEventListener('click',()=>{
+    if(frame!=null){
+      stop();root.querySelector('[data-flight-status]').textContent='飞行已暂停。';return;
+    }
+    if(finished)reset();
+    play.textContent='暂停';
+    root.querySelector('[data-flight-status]').textContent='正在飞行。';
+    frame=requestAnimationFrame(animate);
+  });
+  function changeInput(){readControls();if(frame==null)sync();}
+  function nudge(axis,amount){
+    const input=axis==='throttle'?throttle:commands[axis];
+    input.value=Math.min(Number(input.max),Math.max(Number(input.min),Number(input.value)+amount));
+    changeInput();
+  }
+  const pilot=root.querySelector('[data-pilot]');
+  for(const button of pilot.querySelectorAll('[data-axis]'))button.addEventListener('click',()=>nudge(button.dataset.axis,Number(button.dataset.step)));
+  pilot.addEventListener('keydown',event=>{
+    if(event.altKey||event.ctrlKey||event.metaKey)return;
+    const binding={w:['throttle',5],s:['throttle',-5],ArrowUp:['elevator',-1],ArrowDown:['elevator',1],
+      ArrowLeft:['aileron',-1],ArrowRight:['aileron',1],a:['rudder',-1],d:['rudder',1]}[event.key];
+    if(binding){event.preventDefault();nudge(...binding);}
+  });
+  root.querySelector('[data-center]').addEventListener('click',()=>{
+    for(const axis of ['aileron','elevator','rudder'])commands[axis].value=0;
+    changeInput();
+  });
+  root.querySelector('[data-reset]').addEventListener('click',reset);
+  wingSelect.addEventListener('change',reset);
+  for(const input of [throttle,...Object.values(commands)])input.addEventListener('input',changeInput);
+  root.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>setView(btn.dataset.view)));
+  for(const select of [panelSelect,surfaceSelect])select.addEventListener('input',()=>{details();draw();});
+  canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);});
+  canvas.addEventListener('pointermove',e=>{
+    if(!drag)return;
+    yaw+=(e.clientX-drag[0])*.011;
+    pitch=Math.max(-1.5,Math.min(Math.PI/2,pitch+(e.clientY-drag[1])*.012));
+    drag=[e.clientX,e.clientY];draw();drawTrack();
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>drag=null);
+  new ResizeObserver(draw).observe(canvas);
+  new ResizeObserver(drawTrack).observe(trackCanvas);
+  reset();
+})();
+</script>
+  </main>
+</body>
+</html>
