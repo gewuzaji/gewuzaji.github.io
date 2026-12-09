@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="从一片机翼的面元受力出发，把部件载荷、整机运动和随机阵风接成一个可以亲手操作的飞行器。">
+  <meta property="og:title" content="仿真飞行器是怎么做出来的？ · 格物杂记">
+  <meta property="og:description" content="为什么换一副机翼、加一阵侧风，飞机就会走出不同的航迹？从一片机翼开始做仿真。">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://gewuzaji.github.io/posts/flight-simulator-notes.html">
+  <title>仿真飞行器是怎么做出来的？ · 格物杂记</title>
+  <link rel="stylesheet" href="../assets/css/home.css">
+  <script>
+    try {
+      const theme = localStorage.getItem('theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
+  <style>
+    .flight-notes { max-width: 790px; padding-block: 44px 68px; }
+    .flight-notes time { color: var(--muted); font: .85rem var(--mono); }
+    .flight-notes h1 { margin: .45em 0 .35em; font-size: clamp(1.9rem, 5vw, 3.15rem); line-height: 1.25; text-wrap: balance; }
+    .flight-notes h2 { margin-bottom: .45em; font-size: clamp(1.2rem, 3.5vw, 1.6rem); }
+    .flight-notes section { margin-top: 2rem; }
+    .flight-notes p + p { margin-top: .8em; }
+    .flight-notes .try { margin-top: 1em; }
+    .flight-notes .prose .try { color: var(--accent-ink); border-bottom: 0; }
+    .flight-notes li + li { margin-top: .65em; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar__inner">
+      <a class="brand" href="../"><span class="brand__mark" aria-hidden="true">格</span><span class="brand__name">格物杂记</span></a>
+      <nav class="nav" aria-label="主导航"><a href="../#posts">近作</a><a href="aircraft-flight-game.html">试飞</a></nav>
+    </div>
+  </header>
+  <main>
+    <article class="wrap flight-notes">
+      <header>
+        <time datetime="2026-12-09">2026.12.09</time>
+        <h1>仿真飞行器是怎么做出来的？</h1>
+        <div class="prose">
+          <p>把随机阵风开起来，机头可能先偏，地面航迹过一会儿才跟着弯。为了弄清这中间发生了什么，这次用 AI 写仿真时，先把问题缩小到一片机翼。我们能不能算清楚，它的每一小块都被空气往哪儿推？</p>
+          <a class="btn btn--primary try" href="aircraft-flight-game.html">打开仿真飞行器</a>
+        </div>
+      </header>
+
+      <section class="prose" aria-labelledby="panels">
+        <h2 id="panels">先把一片机翼切成小块</h2>
+        <p>第一版只放一片机翼。把上、下表面切成小块，每块都有位置、面积和表面方向。调风速和迎角，模型估算每块的压力，再用压力差乘面积，沿表面法向算出压力造成的力。把这些力沿升力方向的分量加起来，就得到机翼的升力。</p>
+        <p>接着把机翼做成可旋转的图，加上力箭头和绕流粒子。箭头用来看哪一段受力大，粒子用来看来流方向和翼尖尾涡。这把两个问题摆在了一起。空气从哪里来？它对机翼每个位置施加了什么作用？</p>
+      </section>
+
+      <section class="prose" aria-labelledby="motion">
+        <h2 id="motion">把力接回飞机，才知道它往哪儿走</h2>
+        <p>装上机身、水平尾翼和垂直尾翼后，需要同时算力和力矩。尾翼离重心较远，即使力比主翼小，也可能明显改变俯仰。一旦飞机开始转动，翼尖、机身和机尾经过空气的速度也会各不相同。</p>
+        <p>于是把计算接成一个循环。先用飞机相对空气的速度、姿态和转动速度，算出各处的气动力。再把推力、重力和气动力加起来更新运动，把各部件对重心的力矩加起来更新转动。新的状态又成为下一步的输入。最初只算侧视平面内的前进、升降和俯仰，后来加上侧向移动、滚转和偏航，形成六自由度仿真。</p>
+      </section>
+
+      <section class="prose" aria-labelledby="swap">
+        <h2 id="swap">从调参数转向换翼试飞</h2>
+        <p>起初试的是把翼展拉长一点、把翼尖做窄一点。后来问题变成了，能不能把整副机翼换掉，再让飞机飞一遍？于是做了矩形翼、椭圆翼和梯形翼三个版本。在模型里固定翼展、翼面积和整机质量，让它们都从海拔 1,000 米、空速 38 米每秒的平飞状态出发，各自求出维持平飞所需的推力。</p>
+        <p>在这个工况下，矩形翼需要约 696 牛，椭圆翼约 692 牛，梯形翼也约 692 牛。三个数挨得很近。切换机翼后，再看分段受力，可以看到总升力相近时，靠近翼根和靠近翼尖的载荷仍会重新分配。</p>
+      </section>
+
+      <section class="prose" aria-labelledby="live">
+        <h2 id="live">飞到一半，再把条件改掉</h2>
+        <p>最后去掉了只能按预设参数播放的时间轴。现在飞行中可以改变油门、舵偏、侧风和随机阵风，计算会从那一刻的位置、姿态和速度继续。屏幕上的力箭头、分段受力表和三维航迹都跟着更新。</p>
+        <ol>
+          <li>点「开始飞行」，先用 100% 配平推力、零舵偏和无风飞几秒，看飞机如何维持平飞。</li>
+          <li>飞行中把随机阵风强度调到 4 米每秒，观察当前风速、机头方向和航迹各在什么时候变化。</li>
+          <li>试着用副翼和方向舵修正。想比较机翼时，换翼会从该机翼的配平状态重新开始。</li>
+        </ol>
+        <a class="btn btn--primary try" href="aircraft-flight-game.html">去试飞</a>
+      </section>
+
+      <section class="prose" aria-label="模型范围">
+        <p>页面采用简化气动模型，粒子用于示意绕流。换翼对比固定了整机质量，结构重量、真实失速和不同翼型的性能差异留待进一步建模。</p>
+      </section>
+    </article>
+  </main>
+  <footer class="footer"><div class="wrap footer__inner"><a href="../#posts">返回近作</a><span>格物杂记</span></div></footer>
+</body>
+</html>
