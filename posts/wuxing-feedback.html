@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="从用 AI 协助做系统模拟出发，用五行抽象复杂系统，再把反馈模型放到中医场景里对齐和检验。">
+  <title>把五行写成一个可检验的模型 · 格物杂记</title>
+  <link rel="stylesheet" href="../assets/css/home.css">
+  <script>
+    try {
+      const theme = localStorage.getItem('theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
+  <style>
+    .essay { max-width: 790px; padding-block: clamp(42px, 8vw, 90px) 72px; }
+    .essay-header { padding-bottom: 2.1rem; border-bottom: 1px solid var(--line); }
+    .essay-header time { color: var(--accent); font: .875rem var(--mono); }
+    .essay-header h1 { font-size: clamp(2rem, 5.8vw, 3.75rem); line-height: 1.16; margin: .65rem 0 1.1rem; letter-spacing: -.035em; text-wrap: balance; }
+    .essay-header .deck { color: var(--muted); font-size: clamp(1.06rem, 2.2vw, 1.2rem); }
+    .essay section { margin-top: 2.45rem; scroll-margin-top: 85px; }
+    .essay section h2 { font-size: clamp(1.32rem, 3.6vw, 1.7rem); margin-bottom: .6rem; }
+    .essay section p + p { margin-top: .85em; }
+    .essay p a { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
+    .cycle-figure { margin: 1.2rem 0; padding: .9rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+    .cycle-figure svg { display: block; width: min(100%, 330px); height: auto; margin: auto; }
+    .cycle-figure figcaption { color: var(--muted); font-size: .95rem; }
+    .rule { border-inline-start: 3px solid var(--accent); padding: .5rem .85rem; margin: 1.1rem 0; background: var(--accent-soft); }
+    .experiment { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: clamp(.8rem, 3vw, 1.45rem); margin: 1rem 0; }
+    .experiment-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 192px), 1fr)); gap: .7rem; }
+    .experiment label { display: grid; gap: .25rem; font-size: .875rem; color: var(--muted); }
+    .experiment select { min-width: 0; min-height: 44px; width: 100%; padding: .45rem; font: inherit; font-size: 1rem; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: .5rem; }
+    .experiment svg { display: block; width: 100%; margin-top: .8rem; }
+    #relationships { height: 238px; }
+    #trajectory { height: 200px; }
+    .relationship-legend { justify-content: center; }
+    .timeline { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: .75rem; margin-top: .85rem; }
+    .timeline label { min-width: 0; gap: .12rem; }
+    .timeline input { width: 100%; margin: 0; height: 28px; accent-color: var(--accent); }
+    .timeline button { font: inherit; font-weight: 600; cursor: pointer; }
+    .timeline [data-phase] { color: var(--text); font-variant-numeric: tabular-nums; }
+    .legend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; color: var(--muted); font-size: .875rem; }
+    .legend span::before { content: ""; display: inline-block; vertical-align: .22em; width: 1em; margin-right: .35em; border-top: 2px solid var(--accent); }
+    .legend .baseline::before { border-top: 2px dashed var(--muted); }
+    .experiment output { display: block; margin-top: .65rem; font-variant-numeric: tabular-nums; }
+    .experiment .method { margin-top: .45rem; color: var(--muted); font-size: .875rem; }
+    .phase-labels { display: grid; margin: 0 8px 0 55px; grid-template-columns: 150fr 300fr; gap: .5rem; font-size: .875rem; color: var(--muted); }
+    .topbar .nav a:focus-visible, .experiment :is(select, button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar__inner">
+      <a class="brand" href="../"><span class="brand__mark" aria-hidden="true">格</span><span class="brand__name">格物杂记</span></a>
+      <nav class="nav" aria-label="主导航"><a href="../#posts">文章</a><a href="#experiment">实验</a></nav>
+    </div>
+  </header>
+  <main>
+    <article class="wrap essay">
+      <header class="essay-header">
+        <time datetime="2026-12-09">2026.12.09</time>
+        <h1>把五行写成一个可检验的模型</h1>
+        <p class="deck">这个实验起于一个想法：能不能用 AI 协助我们做系统模拟？我们先用五行抽象一个复杂系统，再把这个模型放到中医场景里，对照传统治则在模型里会产生什么结果。</p>
+      </header>
+
+      <section aria-labelledby="motivation-title">
+        <h2 id="motivation-title">为什么想用 AI 做系统模拟</h2>
+        <p>一个系统最难想清楚的地方，往往是局部变化会绕过几条关系，再回来影响原来的地方。一次扰动可能被吸收，也可能在别处放大。只看一张关系图，能说清谁影响谁，却很难推到几步之后。</p>
+        <p>AI 可以帮我们把口头描述写成可运行的规则，把同一个场景按不同假设反复跑一遍，再从曲线追查哪条关系造成了差异。我们要决定保留哪些变量、用什么衡量变化，以及拿什么结果来检验假设。这样，讨论就有了具体的对象：改一条规则，再看系统的行为有没有跟着变。</p>
+      </section>
+
+      <section aria-labelledby="model-title">
+        <h2 id="model-title">为什么用五行做抽象</h2>
+        <p>五行提供了一种小而完整的关系结构。木、火、土、金、水各是一个节点，相生是一圈促进关系，相克是一圈制约关系，两圈交织在一起。先保留这两类关系和每个节点自己的回稳能力，就能观察扰动怎样穿过整个系统。每个节点只有一个状态值，1 表示平衡。比如木高于 1 时，它既会推高火，也会压低土。</p>
+        <p class="rule">某节点的变化率 ≈ 相生项 − 相克项 − 回稳系数 × 自身偏差 + 外部扰动</p>
+        <p>推力取决于状态离 1 有多远。这个细节决定了反馈会反向作用。比如水偏弱时，它对火的制约会减轻，火即使没有受到直接刺激，也可能升高。模型要解释的是这种绕了一圈才出现的变化。</p>
+        <figure class="cycle-figure"><svg viewBox="0 0 320 250" role="img" aria-labelledby="cycle-caption"><defs><marker id="cycle-sheng" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--accent)"/></marker><marker id="cycle-ke" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--muted)"/></marker></defs><line x1="179.4" y1="48.1" x2="224.6" y2="80.9" stroke="var(--accent)" stroke-width="2" marker-end="url(#cycle-sheng)"/><line x1="167.4" y1="56.8" x2="204.9" y2="172.1" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#cycle-ke)"/><line x1="238.2" y1="119.0" x2="220.9" y2="172.1" stroke="var(--accent)" stroke-width="2" marker-end="url(#cycle-sheng)"/><line x1="226.2" y1="110.3" x2="128.1" y2="181.5" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#cycle-ke)"/><line x1="188.9" y1="196.8" x2="133.1" y2="196.8" stroke="var(--accent)" stroke-width="2" marker-end="url(#cycle-sheng)"/><line x1="193.5" y1="182.7" x2="95.4" y2="111.5" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#cycle-ke)"/><line x1="99.7" y1="174.0" x2="82.4" y2="120.9" stroke="var(--accent)" stroke-width="2" marker-end="url(#cycle-sheng)"/><line x1="114.5" y1="174.0" x2="152.0" y2="58.7" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#cycle-ke)"/><line x1="93.8" y1="82.1" x2="139.0" y2="49.3" stroke="var(--accent)" stroke-width="2" marker-end="url(#cycle-sheng)"/><line x1="98.4" y1="96.2" x2="219.6" y2="96.2" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#cycle-ke)"/><g transform="translate(160.0 34.0)"><circle r="22" fill="var(--surface)" stroke="var(--accent)"/><text text-anchor="middle" y="6" font-size="18" fill="var(--text)">木</text></g><g transform="translate(245.6 96.2)"><circle r="22" fill="var(--surface)" stroke="var(--accent)"/><text text-anchor="middle" y="6" font-size="18" fill="var(--text)">火</text></g><g transform="translate(212.9 196.8)"><circle r="22" fill="var(--surface)" stroke="var(--accent)"/><text text-anchor="middle" y="6" font-size="18" fill="var(--text)">土</text></g><g transform="translate(107.1 196.8)"><circle r="22" fill="var(--surface)" stroke="var(--accent)"/><text text-anchor="middle" y="6" font-size="18" fill="var(--text)">金</text></g><g transform="translate(74.4 96.2)"><circle r="22" fill="var(--surface)" stroke="var(--accent)"/><text text-anchor="middle" y="6" font-size="18" fill="var(--text)">水</text></g></svg><figcaption id="cycle-caption">五行反馈关系。沿实线看，木生火，火再生土。沿虚线看，木又直接克土。一次对木的扰动，可以通过两条路径对土产生方向相反的影响。</figcaption></figure>
+      </section>
+
+      <section aria-labelledby="closure-title">
+        <h2 id="closure-title">一个系统在什么条件下可以用五行描述？</h2>
+        <p>把一个复杂系统分成五部分，分别命名为木、火、土、金、水，总能画出一张五行图。真正值得追问的是：如果只知道这五部分现在的状态，再给定一次扰动或干预，能否据此推算它们下一步的状态？先看五个指标保留了多少信息，再看指标之间的作用是否符合相生相克。</p>
+        <h3>五个数什么时候足够？</h3>
+        <p>设 <i>x</i> 是系统的完整状态，<i>u</i> 是当前这一步的外部输入，可以是扰动，也可以是干预。先考虑确定性系统，用 <i>F(x, u)</i> 表示下一步的完整状态。为木、火、土、金、水各选一个可计算的指标，用映射 <i>P</i> 从完整状态中读出这五个数，记作 <i>z = P(x)</i>。</p>
+        <p><strong>命题。</strong>存在一条只依赖五个指标和当前输入的规则 <i>G</i>，能够精确推算下一步的五个指标，当且仅当下面的条件对任意两个允许的完整状态 <i>x、y</i> 和任意相同的允许输入 <i>u</i> 都成立。</p>
+        <p class="rule">若 P(x) = P(y)，则 P(F(x, u)) = P(F(y, u))。</p>
+        <p>换句话说，凡是五个指标无法区分的两种现在，对同一次干预也必须给出相同的下一步五指标。</p>
+        <p><strong>证明。</strong>先看必要性。如果规则 <i>G</i> 存在，给它相同的五个数和相同的输入，它只能给出同一个结果。再看充分性。给定一组实际可能出现的五指标 <i>z</i>，任选一个满足 <i>P(x) = z</i> 的完整状态，把 <i>G(z, u)</i> 定义为 <i>P(F(x, u))</i>。上述条件保证无论选哪个这样的 <i>x</i>，答案都一样，因此这条规则定义明确。沿给定的输入序列逐步应用它，就能复现五指标的整条轨迹。</p>
+        <p>这个性质称为封闭性。它也给出了一种检验划分的办法：只要找到两个五指标相同、在相同输入下却走向不同五指标的状态，就证明这次划分遗漏了会影响未来的信息。</p>
+        <h3>一个可以手算的反例</h3>
+        <p>假设木内部有两种成分 <i>a、b</i>，我们只记录它们的总量。每一步 <i>a</i> 留下一半，<i>b</i> 全部保留，其余四个节点保持不动。</p>
+        <table><thead><tr><th scope="col">木的内部构成</th><th scope="col">当前的木</th><th scope="col">下一步的木</th></tr></thead><tbody>
+          <tr><th scope="row">a = 1，b = 0</th><td>1</td><td>0.5</td></tr>
+          <tr><th scope="row">a = 0，b = 1</th><td>1</td><td>1</td></tr>
+        </tbody></table>
+        <p>两行的五指标完全相同，下一步却不同。无论怎样调木的回稳系数，同一条规则都无法在相同输入下同时给出 0.5 和 1。这里被总量掩盖的信息，是木当中有多少属于消退较快的成分。</p>
+        <p>如果两种成分每一步都保留 80%，结论就翻转了。下一步的木总是 0.8a + 0.8b = 0.8(a + b)，知道总量就足够了。这个推理对三个、五个或更多指标都成立。选五个节点的理由，要看它们能否用足够少的变量保留我们关心的变化。</p>
+        <h3>五个节点什么时候具有生克结构？</h3>
+        <p>在线性情形下，把平衡点移到零，设矩阵 <i>A</i> 表示完整系统的一步更新，矩阵 <i>P</i> 把完整状态汇总为五个指标。一个五阶矩阵 <i>B</i> 能对任意初态精确描述这五个指标的演化，当且仅当</p>
+        <p class="rule">PA = BP</p>
+        <p>左边是完整系统先演化、再汇总；右边是先汇总、再让五节点模型演化。两种算法对任意初态都给出相同结果，恰好等价于两个矩阵相等。</p>
+        <p>即使找到了这样的 <i>B</i>，还要检查生克关系。约定矩阵的行表示受影响者，列表示影响来源。固定指标方向后，「木生火、木克土」就要求 <i>B</i><sub>火,木</sub> &gt; 0 且 <i>B</i><sub>土,木</sub> &lt; 0。也就是说，保持其他指标和外部输入相同，提高木的状态，会提高火的下一步状态，并降低土的下一步状态。其余生克关系也能逐条写出。预先约定指标怎么测、每条边预期是什么方向，才能让数据检验这张图。</p>
+        <h3>用这个标准看本文的模拟器</h3>
+        <p>图上显示五个节点值，程序还保存了回稳系数和生克强度。假设两次观察中土都为 0.70，其他节点和输入也相同。若一次的土回稳系数是 0.45，另一次经过干预后升至约 0.925，仅土自身的回稳作用就分别为 0.45 × (1 − 0.70) = 0.135 和 0.925 × (1 − 0.70) ≈ 0.278。因此，图上五个圆完全一样时，下一步仍可能不同。要复现轨迹，还需知道当时的参数和仍在起作用的扰动。</p>
+        <p>五个节点描述了系统怎样组织，完整状态还包括干预已经把这些关系改变了多少。面对真实病例，更实际的问题是：给定要预测的结局和随访时长，这五个指标及其关系能把误差降到多少？</p>
+      </section>
+
+      <section aria-labelledby="alignment-title">
+        <h2 id="alignment-title">这张图能解释什么，又能预测什么？</h2>
+        <p>画完这张图，忽然想到一个问题：如果五行真是一种好的系统抽象，它应该经得起两次追问。第一次，给它一个已经见过的现象，它能不能解释这个现象是怎么发生的？第二次，把规则固定下来，给它一个建模时没见过的问题，它能不能提前作出判断，让结果来检验？</p>
+        <p>于是想到了中医。这个领域长期积累了大量实践经验，医案里有对病情变化、辨证思路和干预经过的记录，传统治则也给出了一些可以对照的预期。如果把这些记录整理成可比较的数据，就有机会用一部分经验校准模型，再用独立的病例检验预测。</p>
+        <p>先把木、火、土、金、水依次对应到肝、心、脾、肺、肾。下面以「土虚木乘」为例，看同一个持续扰动下，施加干预和任其发展会产生怎样的差别。再回到医案，看看患者随访里实际记录了哪些变化。</p>
+      </section>
+
+      <section id="experiment" aria-labelledby="experiment-title">
+        <h2 id="experiment-title">对齐到中医后，再看这张图</h2>
+        <h3 id="node-update">沿着一条箭头，怎样算出下一步？</h3>
+        <p>先给每个节点一个状态值，约定 1 表示平衡。箭头传递的是起点偏离 1 的量。以「木生火」为例，木为 1 时，这条边给火的净输入为零；木高于 1 时，它把火往上推；木低于 1 时，它把火往下拉。「木克土」的符号正好相反。这样，同一条边就能描述木偏高和偏低两种情况。</p>
+        <p>下表每一行都从该节点的角度读。先看中间两列，找出谁生它、谁克它；再看右边两列，找出它把影响传给谁。</p>
+        <table><thead><tr><th scope="col">节点</th><th scope="col">谁生我</th><th scope="col">谁克我</th><th scope="col">我生谁</th><th scope="col">我克谁</th></tr></thead><tbody>
+          <tr><th scope="row">木</th><td>水</td><td>金</td><td>火</td><td>土</td></tr>
+          <tr><th scope="row">火</th><td>木</td><td>水</td><td>土</td><td>金</td></tr>
+          <tr><th scope="row">土</th><td>火</td><td>木</td><td>金</td><td>水</td></tr>
+          <tr><th scope="row">金</th><td>土</td><td>火</td><td>水</td><td>木</td></tr>
+          <tr><th scope="row">水</th><td>金</td><td>土</td><td>木</td><td>火</td></tr>
+        </tbody></table>
+        <p>模型还给每个节点一个回稳系数 <i>d</i>，给每条从它出发的生、克关系各一个强度 <i>g</i>、<i>k</i>。默认值依次为 1、0.6、0.5。相生边还带一条较弱的反向反馈，强度取正向的四分之一。例如木把自己的偏差传给火，火的偏差也会反馈给木。场景可以单独改变某个节点的系数。</p>
+        <p>把某节点当前的偏差记为 Δ，即状态值减 1。在常规范围内，木的变化率由以下各项相加得到。</p>
+        <p><strong>木的变化率</strong> = 水的相生强度 × Δ水 − 金的相克强度 × Δ金 − 木的回稳系数 × Δ木 + 0.25 × 木的相生强度 × Δ火 + 木的外部输入 + 木的干预输入。</p>
+        <p>用一个可以手算的例子看它如何传播。假定木为 1.20，其余节点都是 1，采用默认系数，外部输入和干预都为零。在这一步，木自身以 −0.20 的速率回落；它给火贡献 +0.12，给土贡献 −0.10。因为水生木，木还沿这条边给水反馈 +0.03。金在这一步的变化率为零。把各自的变化率乘以步长 0.08，加回原值，便得到下一步的木 1.184、火 1.0096、土 0.992、金 1、水 1.0024。五个新值都用同一组旧值计算。再走一步，已经改变的火、土和水就会继续传递影响。</p>
+        <h3 id="recovery">一个节点能多快回到平衡？</h3>
+        <p>先单看土自身的回稳作用。它对变化率的贡献等于 d ×（1 − 土的状态）。假设土为 0.70，距平衡还差 0.30。默认 d 为 1，按步长 0.08 算，自身回稳这一项会让土下一步增加 0.024；在「土虚木乘」场景里，d 被设成 0.45，同样的偏差只带来 0.0108 的增量。越靠近平衡，这一项越小。</p>
+        <p>再看土实际走的曲线。火生土、木克土，金也沿着土生金的关系给土反馈。另外还要加上施加在土上的外部输入和干预。即使土自身正在往回走，只要木的压制足够强，土的净变化仍可能向下。持续的扰动也可能使系统停在偏离 1 的位置。</p>
+        <p>回稳系数 d 的初值由场景给定。「抑木扶土」把一半干预权重分给土，每一步把土的 d 与默认值 1 之间的剩余差距缩小约 1.32%。经过 150 步，d 从 0.45 升到约 0.925，撤去干预后保持这个值。与此同时，木对土的压制也减弱了。两者共同影响随后的恢复曲线。这里假定干预能改变回稳能力，这个假定仍待病例检验。</p>
+        <details><summary>当节点严重失衡时，公式怎样变？</summary><p>模型对相克另设了三个条件。被克方高于 1.3，且它与施克方的状态比超过 1.6 时，常规相克项开始减弱，到两倍时降为零（计算比值时分母最低取 0.05）。施克方高于 1.5 且被克方低于 0.8 时，被克方另受一项向下作用。如果被克方高于 1.3，又超过施克方的 1.6 倍，它还会反过来压低施克方。每步更新后，状态限定在 0.02 到 3 之间。这些阈值属于模拟假设，其数值没有经过病例标定。</p></details>
+        <p>先选「土虚木乘」和「抑木扶土」，点播放。上图中的木和土现在对应肝和脾，圆里的数值是各自的模型状态。看干预期间哪两个节点标出「泻」和「补」，再把进度拖到撤去干预后，观察影响怎样传到其他节点。</p>
+        <h3>场景怎样让系统失衡？</h3>
+        <p>五个节点都从平衡值 1 出发。「土虚木乘」改了三个条件。土的回稳系数从 1.00 降到 0.45，偏离平衡后恢复得更慢。木克土的系数从 0.50 升到 0.85，木高于平衡值时对土的压制更强。木的变化率还持续加上 0.20，代表情志扰动。先运行 500 个模拟步，让失衡在这些条件下形成。图中的干预轨迹和无干预轨迹都从这次形成的状态出发。模拟步与实际天数之间尚无换算关系。</p>
+        <figure class="experiment">
+          <div class="experiment-controls">
+            <label>模拟场景<select id="scene"></select></label>
+            <label>比较方案<select id="plan"></select></label>
+          </div>
+          <svg id="relationships" role="img" aria-label="所选方案下的五行状态关系图"></svg>
+          <div class="legend relationship-legend"><span>相生</span><span class="baseline">相克</span></div>
+          <div class="timeline">
+            <button type="button" class="btn btn--ghost" id="play-experiment">播放</button>
+            <label>模拟进度 <span data-phase>干预前 · 第 0 步</span>
+              <input id="simulation-step" type="range" min="0" value="0" step="1">
+            </label>
+          </div>
+          <svg id="trajectory" role="img" aria-label="所选干预与无干预两条轨迹的平均状态偏离"></svg>
+          <div class="phase-labels" aria-hidden="true"><span>施加干预</span><span>撤去干预后</span></div>
+          <div class="legend"><span>所选方案</span><span class="baseline">无干预</span></div>
+          <output id="result" aria-live="polite"></output>
+          <p class="method">关系图里，圆越大，状态值越高，1.00 是平衡点。拖动进度可以比较同一时刻的节点状态和曲线。</p>
+          <p class="method">模拟评分 = 干预中平均偏离 × 40% + 干预后平均偏离 × 60%。分数越低，代表这次模拟里离平衡点越近。</p>
+          <noscript><p>开启 JavaScript 后可以切换场景和方案。</p></noscript>
+        </figure>
+        <h3>同样的扰动，有无干预会怎样？</h3>
+        <p>以「土虚木乘」为例，两条轨迹从同一状态出发，木都持续受到相同的外部输入。下表取三个时刻，比较五个节点与平衡值 1 的平均绝对距离。数值越小，五个节点整体越接近平衡。</p>
+        <figure id="intervention-comparison" style="margin:1.25em 0"><svg viewBox="0 0 620 220" style="display:block;width:100%;height:auto" role="img" aria-labelledby="comparison-caption">
+          <g fill="var(--text)" font-size="15"><text x="12" y="20">平均偏离</text><text x="88" y="45">施加干预</text><text x="295" y="45">撤去干预</text></g>
+          <g stroke="var(--line)" fill="none"><path d="M54 53V188H504"/><path stroke-dasharray="3 4" d="M204 50V188"/></g>
+          <g fill="var(--muted)" font-size="14"><text x="22" y="192">0.0</text><text x="22" y="156">0.1</text><text x="22" y="120">0.2</text><text x="22" y="84">0.3</text><text x="50" y="209">0</text><text x="172" y="209">第 150 步</text><text x="464" y="209">第 450 步</text></g>
+          <path d="M54 67.89 L55 68.10 L56 67.59 L57 67.68 L58 67.82 L59 67.99 L60 67.46 L61 67.53 L62 67.64 L63 67.80 L64 68.00 L65 67.48 L66 67.56 L67 67.69 L68 67.86 L69 68.07 L70 67.56 L71 67.65 L72 67.79 L73 67.96 L74 67.43 L75 67.50 L76 67.61 L77 67.77 L78 67.97 L79 67.45 L80 67.53 L81 67.66 L82 67.83 L83 68.04 L84 67.53 L85 67.62 L86 67.76 L87 67.94 L88 68.15 L89 67.64 L90 67.73 L91 67.88 L92 68.06 L93 67.52 L94 67.59 L95 67.71 L96 67.87 L97 68.07 L98 67.55 L99 67.63 L100 67.76 L101 67.93 L102 68.14 L103 67.63 L104 67.72 L105 67.86 L106 68.03 L107 67.50 L108 67.56 L109 67.68 L110 67.84 L111 68.04 L112 67.52 L113 67.60 L114 67.73 L115 67.90 L116 68.11 L117 67.60 L118 67.69 L119 67.82 L120 68.00 L121 67.47 L122 67.53 L123 67.65 L124 67.81 L125 68.01 L126 67.49 L127 67.57 L128 67.70 L129 67.87 L130 68.08 L131 67.57 L132 67.66 L133 67.79 L134 67.97 L135 67.44 L136 67.50 L137 67.62 L138 67.78 L139 67.98 L140 67.46 L141 67.54 L142 67.67 L143 67.84 L144 68.05 L145 67.54 L146 67.63 L147 67.77 L148 67.94 L149 68.16 L150 67.65 L151 67.74 L152 67.88 L153 68.06 L154 67.53 L155 67.60 L156 67.72 L157 67.88 L158 68.08 L159 67.55 L160 67.64 L161 67.77 L162 67.94 L163 68.15 L164 67.64 L165 67.73 L166 67.86 L167 68.04 L168 67.50 L169 67.57 L170 67.69 L171 67.85 L172 68.05 L173 67.52 L174 67.61 L175 67.74 L176 67.91 L177 68.12 L178 67.60 L179 67.69 L180 67.83 L181 68.01 L182 67.47 L183 67.54 L184 67.65 L185 67.81 L186 68.01 L187 67.49 L188 67.57 L189 67.70 L190 67.88 L191 68.09 L192 67.57 L193 67.66 L194 67.80 L195 67.98 L196 67.44 L197 67.51 L198 67.62 L199 67.78 L200 67.98 L201 67.46 L202 67.54 L203 67.67 L204 67.85 L205 68.06 L206 67.54 L207 67.63 L208 67.77 L209 67.95 L210 67.41 L211 67.48 L212 67.60 L213 67.76 L214 67.96 L215 67.44 L216 67.52 L217 67.65 L218 67.82 L219 68.03 L220 67.52 L221 67.61 L222 67.75 L223 67.92 L224 68.14 L225 67.63 L226 67.72 L227 67.86 L228 68.04 L229 67.51 L230 67.58 L231 67.70 L232 67.86 L233 68.06 L234 67.54 L235 67.62 L236 67.75 L237 67.92 L238 68.13 L239 67.62 L240 67.71 L241 67.85 L242 68.02 L243 67.49 L244 67.56 L245 67.67 L246 67.83 L247 68.03 L248 67.51 L249 67.59 L250 67.72 L251 67.89 L252 68.10 L253 67.59 L254 67.68 L255 67.82 L256 67.99 L257 67.46 L258 67.53 L259 67.64 L260 67.80 L261 68.00 L262 67.48 L263 67.56 L264 67.69 L265 67.86 L266 68.07 L267 67.56 L268 67.65 L269 67.79 L270 67.97 L271 67.43 L272 67.50 L273 67.61 L274 67.77 L275 67.97 L276 67.45 L277 67.53 L278 67.66 L279 67.84 L280 68.05 L281 67.53 L282 67.62 L283 67.76 L284 67.94 L285 68.15 L286 67.64 L287 67.74 L288 67.88 L289 68.06 L290 67.52 L291 67.59 L292 67.71 L293 67.87 L294 68.07 L295 67.55 L296 67.63 L297 67.76 L298 67.94 L299 68.15 L300 67.63 L301 67.72 L302 67.86 L303 68.04 L304 67.50 L305 67.57 L306 67.68 L307 67.84 L308 68.04 L309 67.52 L310 67.60 L311 67.73 L312 67.91 L313 68.11 L314 67.60 L315 67.69 L316 67.83 L317 68.01 L318 67.47 L319 67.54 L320 67.65 L321 67.81 L322 68.01 L323 67.49 L324 67.57 L325 67.70 L326 67.87 L327 68.08 L328 67.57 L329 67.66 L330 67.80 L331 67.98 L332 67.44 L333 67.51 L334 67.62 L335 67.78 L336 67.98 L337 67.46 L338 67.54 L339 67.67 L340 67.85 L341 68.06 L342 67.54 L343 67.63 L344 67.77 L345 67.95 L346 67.41 L347 67.48 L348 67.60 L349 67.76 L350 67.96 L351 67.43 L352 67.52 L353 67.65 L354 67.82 L355 68.03 L356 67.52 L357 67.61 L358 67.75 L359 67.92 L360 68.14 L361 67.63 L362 67.72 L363 67.86 L364 68.04 L365 67.51 L366 67.58 L367 67.70 L368 67.86 L369 68.06 L370 67.54 L371 67.62 L372 67.75 L373 67.92 L374 68.13 L375 67.62 L376 67.71 L377 67.85 L378 68.02 L379 67.49 L380 67.56 L381 67.67 L382 67.83 L383 68.03 L384 67.51 L385 67.59 L386 67.72 L387 67.89 L388 68.10 L389 67.59 L390 67.68 L391 67.82 L392 67.99 L393 67.46 L394 67.53 L395 67.64 L396 67.80 L397 68.00 L398 67.48 L399 67.56 L400 67.69 L401 67.86 L402 68.07 L403 67.56 L404 67.65 L405 67.79 L406 67.97 L407 67.43 L408 67.50 L409 67.61 L410 67.77 L411 67.97 L412 67.45 L413 67.53 L414 67.66 L415 67.84 L416 68.05 L417 67.53 L418 67.62 L419 67.76 L420 67.94 L421 68.15 L422 67.64 L423 67.74 L424 67.88 L425 68.06 L426 67.52 L427 67.59 L428 67.71 L429 67.87 L430 68.07 L431 67.55 L432 67.63 L433 67.77 L434 67.94 L435 68.15 L436 67.63 L437 67.72 L438 67.86 L439 68.04 L440 67.50 L441 67.57 L442 67.69 L443 67.84 L444 68.04 L445 67.52 L446 67.60 L447 67.73 L448 67.91 L449 68.12 L450 67.60 L451 67.69 L452 67.83 L453 68.01 L454 67.47 L455 67.54 L456 67.65 L457 67.81 L458 68.01 L459 67.49 L460 67.57 L461 67.70 L462 67.87 L463 68.08 L464 67.57 L465 67.66 L466 67.80 L467 67.98 L468 67.44 L469 67.51 L470 67.62 L471 67.78 L472 67.98 L473 67.46 L474 67.54 L475 67.67 L476 67.85 L477 68.06 L478 67.54 L479 67.63 L480 67.77 L481 67.95 L482 67.41 L483 67.48 L484 67.60 L485 67.76 L486 67.96 L487 67.43 L488 67.52 L489 67.65 L490 67.82 L491 68.03 L492 67.52 L493 67.61 L494 67.75 L495 67.92 L496 68.14 L497 67.63 L498 67.72 L499 67.86 L500 68.04 L501 67.51 L502 67.58 L503 67.70 L504 67.86" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 4"/><path d="M54 67.89 L55 71.94 L56 75.39 L57 78.86 L58 82.35 L59 85.85 L60 89.36 L61 92.85 L62 96.35 L63 99.83 L64 103.29 L65 106.74 L66 110.16 L67 113.55 L68 116.91 L69 120.25 L70 123.54 L71 126.75 L72 129.78 L73 132.15 L74 134.23 L75 136.18 L76 138.03 L77 139.78 L78 141.43 L79 143.00 L80 144.50 L81 145.92 L82 147.27 L83 148.56 L84 149.79 L85 150.97 L86 152.09 L87 153.16 L88 154.18 L89 155.15 L90 156.09 L91 156.98 L92 157.83 L93 158.64 L94 159.42 L95 160.16 L96 160.87 L97 161.55 L98 162.19 L99 162.81 L100 163.41 L101 163.97 L102 164.52 L103 165.03 L104 165.52 L105 165.76 L106 165.99 L107 166.23 L108 166.45 L109 166.68 L110 166.90 L111 167.12 L112 167.34 L113 167.55 L114 167.75 L115 167.96 L116 168.15 L117 168.35 L118 168.54 L119 168.72 L120 168.91 L121 169.08 L122 169.26 L123 169.43 L124 169.59 L125 169.75 L126 169.91 L127 170.06 L128 170.21 L129 170.35 L130 170.50 L131 170.63 L132 170.77 L133 170.89 L134 171.02 L135 171.14 L136 171.26 L137 171.38 L138 171.49 L139 171.60 L140 171.70 L141 171.80 L142 171.90 L143 172.00 L144 172.09 L145 172.18 L146 172.27 L147 172.36 L148 172.44 L149 172.52 L150 172.60 L151 172.67 L152 172.74 L153 172.81 L154 172.88 L155 172.95 L156 173.01 L157 173.07 L158 173.13 L159 173.19 L160 173.25 L161 173.30 L162 173.35 L163 173.40 L164 173.45 L165 173.50 L166 173.54 L167 173.59 L168 173.63 L169 173.67 L170 173.71 L171 173.75 L172 173.79 L173 173.82 L174 173.86 L175 173.89 L176 173.93 L177 173.96 L178 173.99 L179 174.02 L180 174.04 L181 174.07 L182 174.10 L183 174.12 L184 174.15 L185 174.17 L186 174.20 L187 174.22 L188 174.24 L189 174.26 L190 174.28 L191 174.30 L192 174.32 L193 174.34 L194 174.35 L195 174.37 L196 174.39 L197 174.40 L198 174.42 L199 174.43 L200 174.45 L201 174.46 L202 174.47 L203 174.49 L204 174.50 L205 173.93 L206 173.42 L207 172.96 L208 172.53 L209 172.14 L210 171.77 L211 171.14 L212 170.35 L213 169.58 L214 168.83 L215 168.10 L216 167.28 L217 166.40 L218 165.53 L219 164.69 L220 163.87 L221 163.06 L222 162.28 L223 161.52 L224 160.77 L225 160.05 L226 159.35 L227 158.66 L228 158.00 L229 157.35 L230 156.72 L231 156.11 L232 155.52 L233 154.94 L234 154.38 L235 153.84 L236 153.31 L237 152.80 L238 152.31 L239 151.83 L240 151.36 L241 150.91 L242 150.47 L243 150.04 L244 149.63 L245 149.23 L246 148.84 L247 148.46 L248 148.10 L249 147.74 L250 147.40 L251 147.06 L252 146.74 L253 146.43 L254 146.12 L255 145.83 L256 145.54 L257 145.27 L258 145.00 L259 144.74 L260 144.49 L261 144.24 L262 144.01 L263 143.78 L264 143.56 L265 143.34 L266 143.14 L267 142.93 L268 142.74 L269 142.55 L270 142.37 L271 142.19 L272 142.02 L273 141.86 L274 141.70 L275 141.54 L276 141.39 L277 141.25 L278 141.11 L279 140.97 L280 140.84 L281 140.72 L282 140.59 L283 140.48 L284 140.36 L285 140.25 L286 140.15 L287 140.04 L288 139.94 L289 139.85 L290 139.75 L291 139.67 L292 139.58 L293 139.50 L294 139.42 L295 139.34 L296 139.26 L297 139.19 L298 139.12 L299 139.06 L300 138.99 L301 138.93 L302 138.87 L303 138.81 L304 138.76 L305 138.70 L306 138.65 L307 138.60 L308 138.56 L309 138.51 L310 138.47 L311 138.43 L312 138.38 L313 138.35 L314 138.31 L315 138.27 L316 138.24 L317 138.20 L318 138.17 L319 138.14 L320 138.11 L321 138.08 L322 138.06 L323 138.03 L324 138.01 L325 137.98 L326 137.96 L327 137.94 L328 137.92 L329 137.90 L330 137.88 L331 137.86 L332 137.85 L333 137.83 L334 137.81 L335 137.80 L336 137.78 L337 137.77 L338 137.76 L339 137.75 L340 137.73 L341 137.72 L342 137.71 L343 137.70 L344 137.69 L345 137.68 L346 137.68 L347 137.67 L348 137.66 L349 137.65 L350 137.65 L351 137.64 L352 137.63 L353 137.63 L354 137.62 L355 137.62 L356 137.61 L357 137.61 L358 137.60 L359 137.60 L360 137.60 L361 137.59 L362 137.59 L363 137.59 L364 137.59 L365 137.58 L366 137.58 L367 137.58 L368 137.58 L369 137.58 L370 137.58 L371 137.57 L372 137.57 L373 137.57 L374 137.57 L375 137.57 L376 137.57 L377 137.57 L378 137.57 L379 137.57 L380 137.57 L381 137.57 L382 137.57 L383 137.57 L384 137.57 L385 137.57 L386 137.57 L387 137.57 L388 137.57 L389 137.57 L390 137.57 L391 137.57 L392 137.58 L393 137.58 L394 137.58 L395 137.58 L396 137.58 L397 137.58 L398 137.58 L399 137.58 L400 137.58 L401 137.58 L402 137.59 L403 137.59 L404 137.59 L405 137.59 L406 137.59 L407 137.59 L408 137.59 L409 137.59 L410 137.60 L411 137.60 L412 137.60 L413 137.60 L414 137.60 L415 137.60 L416 137.60 L417 137.60 L418 137.61 L419 137.61 L420 137.61 L421 137.61 L422 137.61 L423 137.61 L424 137.61 L425 137.61 L426 137.62 L427 137.62 L428 137.62 L429 137.62 L430 137.62 L431 137.62 L432 137.62 L433 137.62 L434 137.63 L435 137.63 L436 137.63 L437 137.63 L438 137.63 L439 137.63 L440 137.63 L441 137.63 L442 137.63 L443 137.63 L444 137.64 L445 137.64 L446 137.64 L447 137.64 L448 137.64 L449 137.64 L450 137.64 L451 137.64 L452 137.64 L453 137.64 L454 137.64 L455 137.65 L456 137.65 L457 137.65 L458 137.65 L459 137.65 L460 137.65 L461 137.65 L462 137.65 L463 137.65 L464 137.65 L465 137.65 L466 137.65 L467 137.65 L468 137.66 L469 137.66 L470 137.66 L471 137.66 L472 137.66 L473 137.66 L474 137.66 L475 137.66 L476 137.66 L477 137.66 L478 137.66 L479 137.66 L480 137.66 L481 137.66 L482 137.66 L483 137.66 L484 137.66 L485 137.66 L486 137.67 L487 137.67 L488 137.67 L489 137.67 L490 137.67 L491 137.67 L492 137.67 L493 137.67 L494 137.67 L495 137.67 L496 137.67 L497 137.67 L498 137.67 L499 137.67 L500 137.67 L501 137.67 L502 137.67 L503 137.67 L504 137.67" fill="none" stroke="var(--accent)" stroke-width="3"/>
+          <g font-size="16"><text x="512" y="73" fill="var(--muted)">无干预</text><text x="512" y="145" fill="var(--accent)">抑木扶土</text></g>
+        </svg><figcaption id="comparison-caption">土虚木乘模拟。虚线为无干预，实线为抑木扶土。第 150 步后撤去干预，两组继续承受相同的外部扰动。</figcaption></figure>
+        <table><thead><tr><th scope="col">模拟时刻</th><th scope="col">无干预</th><th scope="col">抑木扶土</th></tr></thead><tbody>
+          <tr><th scope="row">共同起点</th><td>0.334</td><td>0.334</td></tr>
+          <tr><th scope="row">干预最后一步</th><td>0.334</td><td>0.038</td></tr>
+          <tr><th scope="row">撤去干预 300 步后</th><td>0.334</td><td>0.140</td></tr>
+        </tbody></table>
+        <p>末次观察时，两条轨迹里的木都在 1.30 左右，土却相差很大。无干预时土仍在 0.30 左右，抑木扶土后土为 0.90。撤去推力后，整体偏差从 0.038 回升到 0.140，说明一部分改善消退了，而土仍比无干预时更接近平衡。</p>
+        <h3>「抑木扶土」具体改了什么？</h3>
+        <p>干预持续 150 步，木和土各分到一半权重。每一步，若木高于 0.95，就给它一个向下的推力。若土低于 1.05，就给它一个向上的推力。越接近各自的阈值，推力越小。与此同时，模型把木克土的系数从 0.85 逐步往 0.50 拉，把土的回稳系数从 0.45 逐步往 1.00 拉。因此，图里土的回升既有直接推力，也有木的压制减弱、土自身回稳加快的作用。</p>
+        <p>把进度拖到撤去干预后。接下来的 300 步里，两个直接推力都已撤去，调整过的系数保留在干预结束时的数值，木仍承受原来的持续输入。可以切换「只补脾」或「只泻肝」再看这段曲线。前者把全部权重给土，木克土的系数仍为 0.85。后者把全部权重给木，土的回稳系数仍为 0.45。撤去干预后的偏差占总评分的 60%，因此尾段恢复得怎样，对总分影响更大。</p>
+        <p>这里有一条可以拿随访来检验的假设。模型设定「扶土」能持续改变土的恢复速度。若要判断这个设定能否解释患者的变化，就需要事先约定用什么症状指标代表恢复，再观察停止干预后它如何变化。</p>
+      </section>
+
+      <section aria-labelledby="cases-title">
+        <h2 id="cases-title">从模拟曲线到患者随访，还差哪一步？</h2>
+        <p>图中「抑木扶土」这条曲线是用同一组预设参数算出来的。把医案里的「抑肝扶脾」对应到这项操作，是本文采用的建模假设。下面两例是按治则回顾检索到的，阅读时已经知道复诊结果；本文尚未用患者的初诊资料做过逐例预测。</p>
+        <h3>医案记录了哪些变化？</h3>
+        <p>广州市中医医院的一份泄泻医案记载，患者初诊辨证为脾虚肝郁，以抑肝扶脾法治疗。一周后复诊，记录为无腹痛，大便软，约两天一次。《张镜人》收录的另一例，患者初诊时常有阵发性腹痛，每天溏便两三次。用痛泻要方加减半月余，随访记载每天排便一两次，腹痛基本缓解。<a href="https://www.gzszyy.com/studios_lyhgdsmzyccgzs_teseanli/2020/Vyb8x3bv.html">广州市中医医院医案</a> · <a href="https://tcm.szmdata.com/100/zhangJingRen/index.html">《张镜人》泄泻医案</a></p>
+        <p>医案观察的是腹痛、排便次数和性状。图上观察的是五个节点离平衡值有多远。目前没有把两种量联系起来的换算规则。同样，单凭两份改善记录，也无法知道相似患者接受其他处理会怎样，或所有接受这一治法的人中有多少改善。</p>
+        <h3>随机试验回答了哪个问题？</h3>
+        <p>另一项研究比较了痛泻要方颗粒和安慰剂。96 名符合肝郁脾虚证的腹泻型肠易激综合征患者随机分组，研究者用症状量表判断第八周的严重程度是否比初诊下降至少一个等级。方药组有 38/48 人达到该标准，安慰剂组有 34/48 人达到，相差 8.3 个百分点。应答率之比为 1.12，95% 置信区间为 0.89 至 1.41。区间包含 1，这项试验对两组差异的估计仍有不确定性，既不足以确立方药在这一结局上更优，也不足以判定两者等效。<a href="https://bmjopen.bmj.com/content/15/1/e088410">BMJ Open，2025，研究方法及表 2</a></p>
+        <p>试验比较的是两组患者。模拟图中的「无干预」则是在相同外部扰动下，关闭模型里的干预操作。拿这条线去代表安慰剂组，或者把两组的应答率拿来给模拟曲线打分，都会混淆比较对象。</p>
+        <h3>怎样才能检验模型会不会预测？</h3>
+        <p>目前，同一证型、同一方案的患者在模型里得到相同的曲线，因此模型还分不出其中谁会改善。要检验个体预测能力，需要预先约定怎样把初诊特征换算成模型输入，以及预测哪一天、哪一种可观察的改善。然后只看初诊资料，为独立病例逐人留下预测，再揭开包括未改善者在内的随访结果，与「同证型、同方案的患者都给相同概率」的基准比较。到那时，模型才真正面临一个可能答错的问题。</p>
+      </section>
+      <p>本文仅用于探讨系统建模。模拟结果对个人病情和疗效的预测能力尚未经过临床验证，所引医案与研究也不构成个人诊疗建议。</p>
+    </article>
+  </main>
+  <footer class="footer"><div class="wrap footer__inner"><a href="../#posts">返回文章</a><span>格物杂记</span></div></footer>
+  <script>
+    (() => {
+      const N=5;
+      const BASE={d:1.0,g:0.6,k:0.5},CFG={beta:0.25,dose:0.5,restore:0.02,eff:0.6,dt:0.08,pre:500,course:150,follow:300,show:60};
+      const S=a=>{const s=Array(N).fill(0);a.forEach(([i,v])=>s[i]=v);return s};
+      const SCN=[
+       {name:'土虚木乘',full:'土虚木乘（肝郁脾虚）',params:{d:{2:0.45},k:{0:0.85}},yin:S([[0,0.2]]),classic:'抑木扶土',
+        root:'肝克脾过强（k肝 0.85），脾正气弱（d脾 0.45）',cause:'情志郁怒持续，药物去不掉',show:'肝亢、脾虚，一生气就吃不下饭',
+        plans:{'抑木扶土':[[0,-1,0.5],[2,1,0.5]],'只补脾':[[2,1,1]],'只泻肝':[[0,-1,1]],'补肝（误治）':[[0,1,1]]}},
+       {name:'肺脾气虚',full:'肺脾气虚',params:{d:{2:0.5,3:0.5},g:{2:0.3}},yin:S([[2,-0.2]]),classic:'培土生金',
+        root:'脾、肺正气弱，脾生肺弱（g脾 0.3）',cause:'饮食劳倦持续耗脾',show:'食欲差、乏力、易感冒',
+        plans:{'培土生金':[[2,1,0.65],[3,1,0.35]],'只补肺':[[3,1,1]],'泻脾（误治）':[[2,-1,1]],'补肾（补子）':[[4,1,1]]}},
+       {name:'水不涵木',full:'水不涵木（肝肾阴亏）',params:{d:{4:0.45},g:{4:0.3}},yin:S([[4,-0.12]]),classic:'滋水涵木',
+        root:'肾正气弱，肾生肝弱（g肾 0.3）',cause:'肾精持续亏耗',show:'腰酸耳鸣，肝失所养',
+        plans:{'滋水涵木':[[4,1,0.65],[0,1,0.35]],'只补肝':[[0,1,1]],'泻肝（误治）':[[0,-1,1]],'补心（补子）':[[1,1,1]]}},
+       {name:'心肾不交',full:'心肾不交',params:{d:{4:0.5},k:{4:0.15}},yin:S([[4,-0.15],[1,0.15]]),classic:'泻南补北',
+        root:'肾正气弱，水克火弱（k肾 0.15）',cause:'熬夜：耗肾水、助心火',show:'心烦失眠、腰酸',
+        plans:{'泻南补北':[[1,-1,0.5],[4,1,0.5]],'只泻心火':[[1,-1,1]],'只补肾':[[4,1,1]],'补心（误治）':[[1,1,1]]}},
+       {name:'木火刑金',full:'木火刑金（肝火犯肺）',params:{d:{3:0.6},k:{3:0.15}},yin:S([[0,0.2]]),classic:'佐金平木',
+        root:'肺正气弱，金不制木（k肺 0.15）',cause:'情志化火持续',show:'急躁易怒、咳嗽胸闷',
+        plans:{'佐金平木':[[3,1,0.5],[0,-1,0.5]],'只补肺':[[3,1,1]],'只清肝':[[0,-1,1]],'泻肺（误治）':[[3,-1,1]]}},
+       {name:'心肝火旺',full:'心肝火旺（实证）',params:{},xie:S([[0,0.3],[1,0.12]]),classic:'实则泻其子',
+        root:'正气不虚，实邪盛于肝、心',cause:'实火是可祛之邪，泻法能清除',show:'目赤口苦、心烦失眠',
+        plans:{'实则泻其子':[[0,-1,0.6],[1,-1,0.4]],'只泻肝':[[0,-1,1]],'补肾（误治）':[[4,1,1]],'补肝（误治）':[[0,1,1]]}}];
+      const mkP=o=>{const p={d:Array(N).fill(BASE.d),g:Array(N).fill(BASE.g),k:Array(N).fill(BASE.k)};for(const k in o||{})for(const i in o[k])p[k][i]=o[k][i];return p};
+      const cp=p=>({d:p.d.slice(),g:p.g.slice(),k:p.k.slice()});
+      function step(x,p,s,u){const nx=x.slice();for(let i=0;i<N;i++){const m=(i+4)%5,c=(i+3)%5,ch=(i+1)%5,vic=(i+2)%5;
+       let ctrl=p.k[c]*(x[c]-1);const ratio=x[i]/Math.max(x[c],0.05);if(x[i]>1.3)ctrl*=Math.max(0,Math.min(1,(2-ratio)/0.4));
+       let dy=p.g[m]*(x[m]-1)-ctrl-p.d[i]*(x[i]-1)+CFG.beta*p.g[i]*(x[ch]-1);
+       if(x[c]>1.5&&x[i]<0.8)dy-=0.4*p.k[c]*(x[c]-1.5);if(x[vic]>1.6*x[i]&&x[vic]>1.3)dy-=0.5*p.k[i]*(x[vic]-1.6*x[i]);
+       dy+=s[i]+u[i];nx[i]=Math.max(0.02,Math.min(3,x[i]+CFG.dt*dy))}return nx}
+      function treat(x,p,plan,sv){const u=Array(N).fill(0);for(const[i,dir,w]of plan){const gap=dir>0?Math.max(0,1.05-x[i]):Math.max(0,x[i]-0.95);const f=Math.pow(w,CFG.eff);
+       u[i]+=dir*CFG.dose*f*Math.min(1,gap*3);for(const key of['d','g','k']){const gp=BASE[key]-p[key][i];if((dir>0&&gp>0)||(dir<0&&gp<0))p[key][i]+=CFG.restore*f*gp}
+       if(dir<0&&sv[i]>0)sv[i]-=CFG.restore*f*sv[i]}return u}
+      const dev=x=>x.reduce((a,v)=>a+Math.abs(v-1),0)/N;
+      function run(sc,plan){const p=mkP(sc.params),z=Array(N).fill(0),sv=(sc.xie||z).slice(),yin=sc.yin||z,tot=()=>sv.map((v,i)=>v+yin[i]);
+       let x=Array(N).fill(1);const tr=[];for(let t=0;t<CFG.pre;t++){x=step(x,p,tot(),z);if(t>=CFG.pre-CFG.show)tr.push(x)}
+       const p0=cp(p);let a=0,b=0;for(let t=0;t<CFG.course;t++){const u=plan?treat(x,p,plan,sv):z;x=step(x,p,tot(),u);tr.push(x);a+=dev(x)}
+       const p1=cp(p);for(let t=0;t<CFG.follow;t++){x=step(x,p,tot(),z);tr.push(x);b+=dev(x)}
+       a/=CFG.course;b/=CFG.follow;return{tr,p0,p1,course:a,after:b,score:0.4*a+0.6*b,sick:tr[CFG.show-1]}}
+      const scenes = document.getElementById('scene');
+      const plans = document.getElementById('plan');
+      const graph = document.getElementById('trajectory');
+      const relationships = document.getElementById('relationships');
+      const result = document.getElementById('result');
+      const progress = document.getElementById('simulation-step');
+      const play = document.getElementById('play-experiment');
+      const phase = document.querySelector('[data-phase]');
+      const steps = CFG.course + CFG.follow;
+      const elementNames = ['木', '火', '土', '金', '水'];
+      const organNames = ['肝', '心', '脾', '肺', '肾'];
+      progress.max = steps;
+      let baseline;
+      let candidates;
+      let ceiling;
+      let diagramNodes;
+      let plotX;
+      let plotY;
+      let cursor = 0;
+      let frame = null;
+
+      function option(value, label) {
+        const element = document.createElement('option');
+        element.value = value;
+        element.textContent = label;
+        return element;
+      }
+
+      function loadScenario() {
+        const scene = SCN[Number(scenes.value)];
+        baseline = run(scene, null);
+        candidates = Object.entries(scene.plans).map(([name, plan]) => ({ name, plan, ...run(scene, plan) }));
+        plans.replaceChildren(...candidates.map(({ name }, i) => option(i, name)));
+        ceiling = Math.max(.2, Math.ceil(Math.max(...[baseline, ...candidates]
+          .flatMap(value => value.tr.slice(CFG.show - 1).map(dev))) * 5) / 5);
+        resetPlayback();
+      }
+
+      function buildDiagram() {
+        const width = relationships.clientWidth || 292;
+        const height = 238;
+        const ring = Math.min(78, width / 2 - 42);
+        diagramNodes = elementNames.map((name, i) => {
+          const angle = -Math.PI / 2 + i * 2 * Math.PI / N;
+          return { x: width / 2 + ring * Math.cos(angle), y: height / 2 + 7 + ring * Math.sin(angle), name };
+        });
+        const markers = '<defs>' + [
+          ['generation-tip', 'var(--accent)'], ['control-tip', 'var(--muted)']
+        ].map(([id, color]) => '<marker id="' + id + '" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="' + color + '"/></marker>').join('') + '</defs>';
+        const edge = (a, b, isControl) => {
+          const distance = Math.hypot(b.x - a.x, b.y - a.y);
+          const dx = (b.x - a.x) / distance;
+          const dy = (b.y - a.y) / distance;
+          const color = isControl ? 'var(--muted)' : 'var(--accent)';
+          const marker = isControl ? 'control-tip' : 'generation-tip';
+          return '<line x1="' + (a.x + dx * 31) + '" y1="' + (a.y + dy * 31) +
+            '" x2="' + (b.x - dx * 34) + '" y2="' + (b.y - dy * 34) +
+            '" stroke="' + color + '" stroke-width="1.6" marker-end="url(#' + marker + ')"' +
+            (isControl ? ' stroke-dasharray="4 4" opacity=".75"' : '') + '/>';
+        };
+        const edges = diagramNodes.map((node, i) =>
+          edge(node, diagramNodes[(i + 1) % N], false) + edge(node, diagramNodes[(i + 2) % N], true)).join('');
+        relationships.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+        relationships.innerHTML = markers + edges + '<g data-nodes></g>';
+      }
+
+      function buildPlot() {
+        const selected = candidates[Number(plans.value)];
+        const width = graph.clientWidth || 292;
+        const height = 200;
+        const left = 50;
+        const right = width - 8;
+        const upper = 24;
+        const lower = height - 12;
+        plotX = index => left + index / steps * (right - left);
+        plotY = value => lower - value / ceiling * (lower - upper);
+        const path = trajectory => trajectory.tr.slice(CFG.show - 1).map((states, index) =>
+          plotX(index).toFixed(2) + ',' + plotY(dev(states)).toFixed(2)).join(' ');
+        const lines = [0, ceiling / 2, ceiling].map(tick =>
+          '<line x1="' + left + '" x2="' + right + '" y1="' + plotY(tick) + '" y2="' + plotY(tick) + '" stroke="var(--line)"/>' +
+          '<text x="' + (left - 7) + '" y="' + (plotY(tick) + 4) + '" text-anchor="end">' + tick.toFixed(2) + '</text>'
+        ).join('');
+        const boundary = plotX(CFG.course);
+        graph.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+        graph.innerHTML = '<g fill="var(--muted)" font-size="13">' +
+          '<text x="0" y="13">平均状态偏离</text>' + lines + '</g>' +
+          '<line x1="' + boundary + '" x2="' + boundary + '" y1="' + upper + '" y2="' + lower + '" stroke="var(--line)" stroke-dasharray="3 4"/>' +
+          '<polyline fill="none" stroke="var(--muted)" stroke-dasharray="6 5" stroke-width="1.8" points="' + path(baseline) + '"/>' +
+          '<polyline fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round" points="' + path(selected) + '"/>' +
+          '<g data-cursor></g>';
+        result.textContent = '所选方案 ' + selected.score.toFixed(3) + ' · 无干预 ' + baseline.score.toFixed(3) +
+          '。撤去干预后，平均偏离为 ' + selected.after.toFixed(3) + '。';
+      }
+
+      function drawFrame() {
+        const selected = candidates[Number(plans.value)];
+        const frameIndex = CFG.show - 1 + cursor;
+        const values = selected.tr[frameIndex];
+        const intervening = cursor > 0 && cursor <= CFG.course;
+        const moment = (cursor === 0 ? '干预前' : intervening ? '施加干预' : '撤去干预后') + ' · 第 ' + cursor + ' 步';
+        progress.value = cursor;
+        progress.setAttribute('aria-valuetext', moment);
+        phase.textContent = moment;
+        relationships.setAttribute('aria-label', '五行状态。' + moment + '。' +
+          elementNames.map((name, i) => name + ' ' + values[i].toFixed(2)).join('，'));
+        relationships.querySelector('[data-nodes]').innerHTML = diagramNodes.map(({ x, y, name }, i) => {
+          const radius = 16 + 5.4 * values[i];
+          const change = intervening && selected.plan.find(([node]) => node === i);
+          const ring = change ? '<circle r="' + (radius + 3) +
+            '" fill="none" stroke="var(--accent)" stroke-dasharray="3 3"/>' : '';
+          const label = change ? change[1] > 0 ? '补' : '泻' : '';
+          return '<g transform="translate(' + x + ' ' + y + ')">' +
+            '<title>' + name + '（' + organNames[i] + '）' + values[i].toFixed(2) + '</title>' +
+            '<circle r="' + radius + '" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>' +
+            '<circle r="' + (radius - 1) + '" fill="var(--accent)" opacity=".12"/>' + ring +
+            '<text y="-2" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">' + name + '·' + organNames[i] + '</text>' +
+            '<text y="12" text-anchor="middle" font-size="12" fill="var(--muted)">' + values[i].toFixed(2) + '</text>' +
+            (label ? '<text y="' + (-radius - 5) + '" text-anchor="middle" font-size="12" fill="var(--accent)">' + label + '</text>' : '') + '</g>';
+        }).join('');
+        const x = plotX(cursor);
+        const selectedY = plotY(dev(values));
+        const baselineY = plotY(dev(baseline.tr[frameIndex]));
+        graph.querySelector('[data-cursor]').innerHTML = '<line x1="' + x + '" x2="' + x +
+          '" y1="24" y2="188" stroke="var(--muted)" opacity=".55"/>' +
+          '<circle cx="' + x + '" cy="' + baselineY + '" r="3.8" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5"/>' +
+          '<circle cx="' + x + '" cy="' + selectedY + '" r="3.4" fill="var(--accent)"/>';
+      }
+
+      function stopPlayback(label = '播放') {
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
+        play.textContent = label;
+      }
+
+      function redraw() {
+        buildDiagram();
+        buildPlot();
+        drawFrame();
+      }
+
+      function resetPlayback() {
+        stopPlayback();
+        cursor = 0;
+        redraw();
+      }
+
+      play.addEventListener('click', () => {
+        if (frame !== null) {
+          stopPlayback('继续');
+          return;
+        }
+        if (cursor >= steps) cursor = 0;
+        const startingStep = cursor;
+        let started;
+        play.textContent = '暂停';
+        drawFrame();
+        function advance(now) {
+          started ??= now;
+          const next = Math.min(steps, startingStep + Math.floor((now - started) * steps / 8000));
+          if (next !== cursor) {
+            cursor = next;
+            drawFrame();
+          }
+          if (cursor === steps) stopPlayback('重播');
+          else frame = requestAnimationFrame(advance);
+        }
+        frame = requestAnimationFrame(advance);
+      });
+
+      progress.addEventListener('input', () => {
+        cursor = Number(progress.value);
+        stopPlayback(cursor === steps ? '重播' : cursor > 0 ? '继续' : '播放');
+        drawFrame();
+      });
+      scenes.append(...SCN.map((scene, i) => option(i, scene.name)));
+      scenes.value = '0';
+      scenes.addEventListener('change', loadScenario);
+      plans.addEventListener('change', resetPlayback);
+      loadScenario();
+      const resize = new ResizeObserver(redraw);
+      resize.observe(graph);
+      resize.observe(relationships);
+    })();
+  </script>
+</body>
+</html>
