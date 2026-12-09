@@ -4,8 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="从用 AI 协助做系统模拟出发，用五行抽象复杂系统，再把反馈模型放到中医场景里对齐和检验。">
-  <title>把五行写成一个可检验的模型 · 格物杂记</title>
+  <meta name="description" content="用 AI 把五行写成一个可以拨动的模型：看木怎样影响火和土，再比较干预前后两条曲线。最后回到医案，看看哪些预测还需要验证。">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="格物杂记">
+  <meta property="og:title" content="推高「木」，为什么「土」也会变？一个可以动手试的五行模型">
+  <meta property="og:description" content="用 AI 把五行写成一个可以拨动的模型：看木怎样影响火和土，再比较干预前后两条曲线。最后回到医案，看看哪些预测还需要验证。">
+  <meta property="og:url" content="https://gewuzaji.github.io/posts/wuxing-feedback.html">
+  <title>推高「木」，为什么「土」也会变？一个可以动手试的五行模型 · 格物杂记</title>
   <link rel="stylesheet" href="../assets/css/home.css">
   <script>
     try {
@@ -27,6 +32,7 @@
     .cycle-figure svg { display: block; width: min(100%, 330px); height: auto; margin: auto; }
     .cycle-figure figcaption { color: var(--muted); font-size: .95rem; }
     .rule { border-inline-start: 3px solid var(--accent); padding: .5rem .85rem; margin: 1.1rem 0; background: var(--accent-soft); }
+    #try-model, #cycle-caption, #cases-title { scroll-margin-top: 85px; }
     .experiment { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: clamp(.8rem, 3vw, 1.45rem); margin: 1rem 0; }
     .experiment-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 192px), 1fr)); gap: .7rem; }
     .experiment label { display: grid; gap: .25rem; font-size: .875rem; color: var(--muted); }
@@ -53,15 +59,16 @@
   <header class="topbar">
     <div class="wrap topbar__inner">
       <a class="brand" href="../"><span class="brand__mark" aria-hidden="true">格</span><span class="brand__name">格物杂记</span></a>
-      <nav class="nav" aria-label="主导航"><a href="../#posts">文章</a><a href="#experiment">实验</a></nav>
+      <nav class="nav" aria-label="主导航"><a href="../#posts">文章</a><a href="#try-model">实验</a></nav>
     </div>
   </header>
   <main>
     <article class="wrap essay">
       <header class="essay-header">
         <time datetime="2026-12-09">2026.12.09</time>
-        <h1>把五行写成一个可检验的模型</h1>
-        <p class="deck">这个实验起于一个想法：能不能用 AI 协助我们做系统模拟？我们先用五行抽象一个复杂系统，再把这个模型放到中医场景里，对照传统治则在模型里会产生什么结果。</p>
+        <h1>推高「木」，为什么「土」也会变？一个可以动手试的五行模型</h1>
+        <p class="deck">木克土，木也生火，而火又生土。推高木，土会被往下压，还是被火带起来？我们用 AI 把这些关系写成一个能运行的模型，看看两条路径各自在什么时候起作用。</p>
+        <p><a href="#cycle-caption">看五行关系图</a>　<a href="#try-model">试一遍互动模拟</a>　<a href="#cases-title">看医案能验证什么</a></p>
       </header>
 
       <section aria-labelledby="motivation-title">
@@ -83,11 +90,14 @@
         <p>把一个复杂系统分成五部分，分别命名为木、火、土、金、水，总能画出一张五行图。真正值得追问的是：如果只知道这五部分现在的状态，再给定一次扰动或干预，能否据此推算它们下一步的状态？先看五个指标保留了多少信息，再看指标之间的作用是否符合相生相克。</p>
         <h3>五个数什么时候足够？</h3>
         <p>设 <i>x</i> 是系统的完整状态，<i>u</i> 是当前这一步的外部输入，可以是扰动，也可以是干预。先考虑确定性系统，用 <i>F(x, u)</i> 表示下一步的完整状态。为木、火、土、金、水各选一个可计算的指标，用映射 <i>P</i> 从完整状态中读出这五个数，记作 <i>z = P(x)</i>。</p>
+        <p>可以先问一个简单的问题：如果两次观察中，五个数完全一样，施加的干预也一样，下一步会一样吗？只要能举出一次不同，就说明这五个数漏掉了影响未来的信息。</p>
+        <details><summary>展开数学证明：五个指标足以推算下一步的条件</summary>
         <p><strong>命题。</strong>存在一条只依赖五个指标和当前输入的规则 <i>G</i>，能够精确推算下一步的五个指标，当且仅当下面的条件对任意两个允许的完整状态 <i>x、y</i> 和任意相同的允许输入 <i>u</i> 都成立。</p>
         <p class="rule">若 P(x) = P(y)，则 P(F(x, u)) = P(F(y, u))。</p>
         <p>换句话说，凡是五个指标无法区分的两种现在，对同一次干预也必须给出相同的下一步五指标。</p>
         <p><strong>证明。</strong>先看必要性。如果规则 <i>G</i> 存在，给它相同的五个数和相同的输入，它只能给出同一个结果。再看充分性。给定一组实际可能出现的五指标 <i>z</i>，任选一个满足 <i>P(x) = z</i> 的完整状态，把 <i>G(z, u)</i> 定义为 <i>P(F(x, u))</i>。上述条件保证无论选哪个这样的 <i>x</i>，答案都一样，因此这条规则定义明确。沿给定的输入序列逐步应用它，就能复现五指标的整条轨迹。</p>
         <p>这个性质称为封闭性。它也给出了一种检验划分的办法：只要找到两个五指标相同、在相同输入下却走向不同五指标的状态，就证明这次划分遗漏了会影响未来的信息。</p>
+        </details>
         <h3>一个可以手算的反例</h3>
         <p>假设木内部有两种成分 <i>a、b</i>，我们只记录它们的总量。每一步 <i>a</i> 留下一半，<i>b</i> 全部保留，其余四个节点保持不动。</p>
         <table><thead><tr><th scope="col">木的内部构成</th><th scope="col">当前的木</th><th scope="col">下一步的木</th></tr></thead><tbody>
@@ -137,7 +147,7 @@
         <p>先选「土虚木乘」和「抑木扶土」，点播放。上图中的木和土现在对应肝和脾，圆里的数值是各自的模型状态。看干预期间哪两个节点标出「泻」和「补」，再把进度拖到撤去干预后，观察影响怎样传到其他节点。</p>
         <h3>场景怎样让系统失衡？</h3>
         <p>五个节点都从平衡值 1 出发。「土虚木乘」改了三个条件。土的回稳系数从 1.00 降到 0.45，偏离平衡后恢复得更慢。木克土的系数从 0.50 升到 0.85，木高于平衡值时对土的压制更强。木的变化率还持续加上 0.20，代表情志扰动。先运行 500 个模拟步，让失衡在这些条件下形成。图中的干预轨迹和无干预轨迹都从这次形成的状态出发。模拟步与实际天数之间尚无换算关系。</p>
-        <figure class="experiment">
+        <figure class="experiment" id="try-model">
           <div class="experiment-controls">
             <label>模拟场景<select id="scene"></select></label>
             <label>比较方案<select id="plan"></select></label>
